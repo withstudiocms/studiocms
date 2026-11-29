@@ -1,5 +1,11 @@
 # @studiocms/s3-storage
 
+## 0.4.4
+
+### Patch Changes
+
+- [#1833](https://github.com/withstudiocms/studiocms/pull/1833) [`f96e45e`](https://github.com/withstudiocms/studiocms/commit/f96e45e14b63bed1d2bb82c7166dc598b06546bc) Thanks [@renovate](https://github.com/apps/renovate)! - Update AWS S3 Dependencies to ^3.1177.0
+
 ## 0.4.3
 
 ### Patch Changes
