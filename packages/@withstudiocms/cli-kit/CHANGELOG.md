@@ -1,5 +1,11 @@
 # @withstudiocms/cli-kit
 
+## 0.3.3
+
+### Patch Changes
+
+- [#1835](https://github.com/withstudiocms/studiocms/pull/1835) [`4163c6d`](https://github.com/withstudiocms/studiocms/commit/4163c6d81e3cbcb8d206f1b11e062e1f53b55e89) Thanks [@renovate](https://github.com/apps/renovate)! - Update dependency slice-ansi to v10
+
 ## 0.3.2
 
 ### Patch Changes
