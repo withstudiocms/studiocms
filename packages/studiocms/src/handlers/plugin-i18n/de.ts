@@ -1,22 +1,22 @@
 const en = ({
   overview: {
-    title: false,
-    'total-pages': false,
-    'draft-pages': false,
-    'total-users': false
+    title: 'Overview',
+    'total-pages': 'Total Pages',
+    'draft-pages': 'Draft Pages',
+    'total-users': 'Total Users'
   },
   'recently-updated-pages': {
-    title: false,
-    edited: false,
-    'no-pages-found': false
+    title: 'Recently Updated Pages',
+    edited: 'Edited:',
+    'no-pages-found': 'No recently updated pages found.'
   },
   'recently-created-pages': {
-    title: false,
-    created: false,
-    'no-pages-found': false
+    title: 'Recently Created Pages',
+    created: 'Created:',
+    'no-pages-found': 'No recently created pages found.'
   },
   'recently-signed-up-users': {
-    title: false
+    title: 'Recently Signed Up Users'
   }
 } as const);
 export default en;
