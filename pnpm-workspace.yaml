@@ -47,9 +47,9 @@ catalog:
   diff: ^8.0.4
   dotenv: ^18.0.10
   semver: ^7.8.6
-  tsdown: ^0.23.7
-  "@tsdown/css": ^0.23.7
-  package-manager-detector: ^1.9.0
+  tsdown: ^0.23.8
+  "@tsdown/css": ^0.23.8
+  package-manager-detector: ^1.10.0
   ultrahtml: ^1.7.0
   tinyexec: ^1.4.0
   satteri: ^0.11.7
@@ -58,9 +58,9 @@ catalog:
 # Specific dependency catalogs for certain groups of packages
 catalogs:
   astrojs-current:
-    "@astrojs/node": ^11.1.14
-    "@astrojs/rss": ^4.0.19
-    astro: ^7.4.13
+    "@astrojs/node": ^11.1.15
+    "@astrojs/rss": ^4.0.20
+    astro: ^7.4.14
     vite: ^8.0.0
 
   astrojs-min:
@@ -87,10 +87,10 @@ catalogs:
     "@types/pg": ^8.23.1
     kysely: ^0.29.9
     pg: ^8.23.1
-    mysql2: ^3.24.6
+    mysql2: ^3.26.0
 
   react:
-    "@types/react": ^19.3.2
+    "@types/react": ^19.3.3
     "@types/react-dom": ^19.3.0
     react: ^19.3.1
     react-dom: ^19.3.1
