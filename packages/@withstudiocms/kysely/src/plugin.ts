@@ -1,20 +1,20 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: Kysely requires `any` type for handling any migrations */
 
 import { type Kysely, sql } from 'kysely';
-import { type LoggerLevel, SDKLogger } from './utils/logger.js';
+import { type Logger, SimpleLogger } from './logger';
 import type {
 	DatabaseDialect,
 	IndexDefinition,
 	TableDefinition,
 	TriggerDefinition,
-} from './utils/types.js';
+} from './utils/types';
 
 export type {
 	DatabaseDialect,
 	IndexDefinition,
 	TableDefinition,
 	TriggerDefinition,
-} from './utils/types.js';
+} from './utils/types';
 
 /**
  * Options for configuring the KyselyTableManager.
@@ -23,8 +23,6 @@ export interface TableManagerOptions {
 	tableDefinition: TableDefinition;
 	onTableCreated?: (tableName: string) => void | Promise<void>;
 	onTableExists?: (tableName: string) => void | Promise<void>;
-	logLevel?: LoggerLevel;
-	logLabel?: string;
 }
 
 /**
@@ -72,18 +70,18 @@ export class KyselyTableManager {
 	private options: Required<Omit<TableManagerOptions, 'tableDefinition'>> & {
 		tableDefinition: TableDefinition;
 	};
-	private logger: SDKLogger;
+	private logger: Logger;
 
-	constructor(db: Kysely<any>, options: TableManagerOptions) {
+	constructor(db: Kysely<any>, options: TableManagerOptions, logger: Logger);
+	constructor(db: Kysely<any>, options: TableManagerOptions);
+	constructor(db: Kysely<any>, options: TableManagerOptions, logger = new SimpleLogger()) {
 		this.db = db;
 		this.options = {
 			onTableCreated: () => {},
 			onTableExists: () => {},
-			logLevel: 'info',
-			logLabel: 'studiocms:database',
 			...options,
 		};
-		this.logger = new SDKLogger({ level: this.options.logLevel }, this.options.logLabel);
+		this.logger = logger;
 	}
 
 	/**

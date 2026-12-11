@@ -1,5 +1,12 @@
 import { Data } from 'effect';
-import type { ParseError } from 'effect/ParseResult';
+
+/**
+ * Custom error class representing a failure that occurs within a database callback function.
+ *
+ * This error is tagged with 'DBCallbackFailure' and includes a cause property
+ * that holds the underlying reason for the failure.
+ */
+export class DBCallbackFailure extends Data.TaggedError('DBCallbackFailure')<{ cause: unknown }> {}
 
 /**
  * Error thrown when a query cannot be parsed.
@@ -18,12 +25,12 @@ import type { ParseError } from 'effect/ParseResult';
  * ```
  */
 export class QueryParseError extends Data.TaggedError('QueryParseError')<{
-	parseError: ParseError;
+	parseError: Error;
 }> {
 	cause = this.parseError.cause;
 	message = this.parseError.message;
 	stack = this.parseError.stack;
-	toJSON = () => this.parseError.toJSON();
+	toJSON = () => this.parseError;
 	toString = () => this.parseError.toString();
 }
 

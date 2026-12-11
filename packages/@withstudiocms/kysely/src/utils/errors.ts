@@ -1,5 +1,5 @@
 import { Cause, Data, Effect } from 'effect';
-import type { ParseError } from 'effect/ParseResult';
+import type { SchemaError } from 'effect/Schema';
 
 /**
  * Represents an error that occurs during SQL execution.
@@ -20,7 +20,7 @@ export class DialectDeterminationError extends Data.TaggedError('DialectDetermin
  * @returns An effect that logs the error and dies.
  */
 export const handleCause = (
-	cause: Cause.Cause<DialectDeterminationError | SqlError | ParseError>
+	cause: Cause.Cause<DialectDeterminationError | SqlError | SchemaError>
 ) =>
 	Effect.logError(`Migration failure: ${Cause.pretty(cause)}`).pipe(
 		Effect.map(() => Effect.die(new Error('Migration failed. See logs for details.')))

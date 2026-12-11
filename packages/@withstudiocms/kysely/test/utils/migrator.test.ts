@@ -51,6 +51,7 @@ describe(parentSuiteName, () => {
 			});
 
 			const rows = await db
+				// @ts-expect-error - _kysely_schema_v1 is an internal table not exposed in the type definitions
 				.selectFrom('_kysely_schema_v1')
 				.select('id')
 				.orderBy('id', 'asc')

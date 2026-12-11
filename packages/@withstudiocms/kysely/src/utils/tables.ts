@@ -2,10 +2,10 @@
 
 import { Effect } from 'effect';
 import { type Kysely, sql } from 'kysely';
-import { SqlError } from './errors.js';
-import { createIndexes } from './indexes.js';
-import { getDialectRaw } from './introspection.js';
-import type { ColumnDefinition, ColumnType, TableDefinition } from './types.js';
+import { SqlError } from './errors';
+import { createIndexes } from './indexes';
+import { getDialectRaw } from './introspection';
+import type { ColumnDefinition, ColumnType, TableDefinition } from './types';
 
 /* v8 ignore start */
 

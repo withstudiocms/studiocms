@@ -1,9 +1,9 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: allow for dynamic functions */
 import { Effect } from 'effect';
 import type { Kysely } from 'kysely';
-import { getDialect } from './introspection.js';
-import { makeSql } from './sql.js';
-import type { DatabaseDialect, TableDefinition, TriggerDefinition } from './types.js';
+import { getDialect } from './introspection';
+import { makeSql } from './sql';
+import type { DatabaseDialect, TableDefinition, TriggerDefinition } from './types';
 
 /**
  * Quote a SQL identifier according to the given database dialect.

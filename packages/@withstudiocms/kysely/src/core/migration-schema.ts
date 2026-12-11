@@ -1,8 +1,8 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: Dynamic Operations */
 /* v8 ignore start */
 import { pipe, Record, Schema } from 'effect';
-import type { TableDefinition } from '../utils/migrator.js';
-import { ColumnTypesId, isColumnTypes, type Table } from './schema.js';
+import type { TableDefinition } from '../utils/types';
+import { ColumnTypesId, isColumnTypes, type Table } from './schema';
 
 export {
 	BooleanFromNumber,
@@ -17,7 +17,7 @@ export {
 	NumberFromBoolean,
 	OptionalColumnType,
 	StringArrayFromString,
-} from './schema.js';
+} from './schema';
 export { Schema };
 
 /**
@@ -158,6 +158,7 @@ export const defineDatabase = <Tables extends Record<string, MigrationTableDefin
 export const defineMigrationSchema = (
 	tables: Record<string, MigrationTableDefinition<any>>
 ): TableDefinition[] => Object.values(tables).map((table) => table.migration);
+
 /* v8 ignore stop */
 
 // // Example usage of defineTable
