@@ -1,6 +1,5 @@
 import { fold, tagged, type Z } from '@traversable/zod';
 import * as Schema from 'effect/Schema';
-import type * as AST from 'effect/SchemaAST';
 import type { z } from 'zod';
 
 /**
@@ -9,9 +8,8 @@ import type { z } from 'zod';
 export const FileFromSelf = Schema.declare(
 	(input: unknown): input is File => input instanceof File,
 	{
-		// A unique identifier for the schema
+		title: 'FileFromSelf',
 		identifier: 'FileFromSelf',
-		// Detailed description of the schema
 		description: 'The `File` type in JavaScript',
 	}
 );
@@ -22,20 +20,24 @@ export const FileFromSelf = Schema.declare(
  * @param schema - The Zod schema that is unsupported. It can be either a hole of any Zod schema or a hole of a string. The function accesses the `_zod.def.type` property to determine the type of the schema and include it in the error message.
  * @returns A string error message indicating that the provided Zod schema is unsupported, along with the type of the schema.
  */
-const makeError = (schema: Z.Hole<Schema.Schema.Any> | Z.Hole<string>) =>
+const makeError = (schema: Z.Hole<Schema.Constraint> | Z.Hole<string>) =>
 	`Unsupported schema: ${schema._zod.def.type}`;
 
 /**
  * A type representing the parameters of a template literal in Zod schemas. It can be either any Zod schema without context or a literal value from the Zod AST. This type is used in the `zodToEffect` function to handle the conversion of Zod template literal schemas to Effect template literal schemas. The `TemplateLiteralParameter` type allows for flexibility in representing the parts of a template literal, which can include both static string literals and dynamic schema-based values.
  */
-export type TemplateLiteralParameter = Schema.Schema.AnyNoContext | AST.LiteralValue;
+export type TemplateLiteralParameter = Schema.TemplateLiteral.Part;
 
 type ZodSchema = z.core.$ZodType;
-type EffectSchemaFromZod<TSchema extends ZodSchema> = Schema.Schema<
+type EffectSchemaFromZod<TSchema extends ZodSchema> = Schema.Codec<
 	z.output<TSchema>,
 	z.input<TSchema>,
+	never,
 	never
 >;
+type AnyEffectSchema = Schema.Constraint;
+
+const asEffectSchema = (schema: unknown): AnyEffectSchema => schema as AnyEffectSchema;
 
 /**
  * A function that converts a Zod schema to an Effect schema. It takes a Zod schema as input and returns the corresponding Effect schema. The function uses pattern matching to identify the type of the Zod schema and maps it to the appropriate Effect schema. If the Zod schema is not supported, it throws an error using the `makeError` function. This function allows developers to easily convert their existing Zod schemas into Effect schemas, enabling them to leverage the features and benefits of the Effect library while maintaining compatibility with their existing validation logic.
@@ -47,8 +49,8 @@ export function zodToEffect<TSchema extends ZodSchema>(
 	schema: TSchema
 ): EffectSchemaFromZod<TSchema>;
 
-export function zodToEffect(schema: ZodSchema): Schema.Schema.AnyNoContext {
-	return fold<Schema.Schema.AnyNoContext>((x) => {
+export function zodToEffect(schema: ZodSchema): AnyEffectSchema {
+	return fold<AnyEffectSchema>((x) => {
 		switch (true) {
 			// the usual suspects:
 			case tagged('never')(x):
@@ -64,7 +66,7 @@ export function zodToEffect(schema: ZodSchema): Schema.Schema.AnyNoContext {
 			case tagged('null')(x):
 				return Schema.Null;
 			case tagged('symbol')(x):
-				return Schema.SymbolFromSelf;
+				return Schema.Symbol;
 			case tagged('boolean')(x):
 				return Schema.Boolean;
 			case tagged('nan')(x):
@@ -80,46 +82,48 @@ export function zodToEffect(schema: ZodSchema): Schema.Schema.AnyNoContext {
 			case tagged('date')(x):
 				return Schema.Date;
 			case tagged('literal')(x):
-				return Schema.Literal(...(x._zod.def.values as string[]));
+				return Schema.Literals(x._zod.def.values as Schema.TemplateLiteral.LiteralPart[]);
 			case tagged('enum')(x):
-				return Schema.Enums(Object.fromEntries(x._zod.def.entries as never));
+				return Schema.Enum(Object.fromEntries(x._zod.def.entries as never));
 			case tagged('array')(x):
-				return Schema.Array(x._zod.def.element);
+				return Schema.Array(asEffectSchema(x._zod.def.element));
 			case tagged('optional')(x):
-				return Schema.optional(x._zod.def.innerType) as never;
+				return Schema.optional(asEffectSchema(x._zod.def.innerType));
 			case tagged('nonoptional')(x):
-				return x._zod.def.innerType;
+				return asEffectSchema(x._zod.def.innerType);
 			case tagged('readonly')(x):
-				return x._zod.def.innerType;
+				return asEffectSchema(x._zod.def.innerType);
 			case tagged('set')(x):
-				return Schema.Set(x._zod.def.valueType);
+				return Schema.ReadonlySet(asEffectSchema(x._zod.def.valueType));
 			case tagged('map')(x):
-				return Schema.Map({
-					key: x._zod.def.keyType,
-					value: x._zod.def.valueType,
-				});
-			case tagged('nullable')(x):
-				return Schema.Union(x._zod.def.innerType, Schema.Null);
-			case tagged('object')(x):
-				return Schema.Struct(x._zod.def.shape);
-			case tagged('tuple')(x):
-				return Schema.Tuple(...x._zod.def.items);
-			case tagged('union')(x):
-				return Schema.Union(...x._zod.def.options);
-			case tagged('intersection')(x):
-				return x._zod.def.left.pipe(Schema.extend(x._zod.def.right));
-			case tagged('record')(x):
-				return Schema.Record({
-					key: x._zod.def.keyType,
-					value: x._zod.def.valueType,
-				});
-			case tagged('template_literal')(x):
-				return Schema.TemplateLiteral(
-					...(x._zod.def.parts as unknown as readonly [
-						TemplateLiteralParameter,
-						...TemplateLiteralParameter[],
-					])
+				return Schema.ReadonlyMap(
+					asEffectSchema(x._zod.def.keyType),
+					asEffectSchema(x._zod.def.valueType)
 				);
+			case tagged('nullable')(x):
+				return Schema.Union([asEffectSchema(x._zod.def.innerType), Schema.Null]);
+			case tagged('object')(x):
+				return Schema.Struct(
+					Object.fromEntries(
+						Object.entries(x._zod.def.shape).map(([key, value]) => [key, asEffectSchema(value)])
+					) as Schema.Struct.Fields
+				);
+			case tagged('tuple')(x):
+				return Schema.Tuple(x._zod.def.items.map(asEffectSchema));
+			case tagged('union')(x):
+				return Schema.Union(x._zod.def.options.map(asEffectSchema));
+			case tagged('intersection')(x):
+				return Schema.Struct({
+					...(asEffectSchema(x._zod.def.left) as Schema.Struct<Schema.Struct.Fields>).fields,
+					...(asEffectSchema(x._zod.def.right) as Schema.Struct<Schema.Struct.Fields>).fields,
+				});
+			case tagged('record')(x):
+				return Schema.Record(
+					asEffectSchema(x._zod.def.keyType) as Schema.Record.Key,
+					asEffectSchema(x._zod.def.valueType)
+				);
+			case tagged('template_literal')(x):
+				return Schema.TemplateLiteral(x._zod.def.parts as unknown as Schema.TemplateLiteral.Parts);
 			case tagged('file')(x):
 				return FileFromSelf;
 			// not sure how these schemas map to Effect:
@@ -135,7 +139,7 @@ export function zodToEffect(schema: ZodSchema): Schema.Schema.AnyNoContext {
 				throw Error(makeError(x));
 			}
 			default:
-				return x satisfies never;
+				throw Error(makeError(x));
 		}
 	})(schema);
 }
@@ -163,11 +167,11 @@ zodToEffect.writeable = <T extends z.core.$ZodType>(schema: T): string =>
 			case tagged('null')(x):
 				return 'Schema.Null';
 			case tagged('symbol')(x):
-				return 'Schema.SymbolFromSelf';
+				return 'Schema.Symbol';
 			case tagged('boolean')(x):
 				return 'Schema.Boolean';
 			case tagged('nan')(x):
-				return 'Schema.Literal(NaN)';
+				return 'Schema.Literals([NaN])';
 			case tagged('int')(x):
 				return 'Schema.Int';
 			case tagged('bigint')(x):
@@ -179,12 +183,12 @@ zodToEffect.writeable = <T extends z.core.$ZodType>(schema: T): string =>
 			case tagged('date')(x):
 				return 'Schema.Date';
 			case tagged('literal')(x):
-				return `Schema.Literal(${x._zod.def.values
+				return `Schema.Literals([${x._zod.def.values
 					.map((x) => (typeof x === 'string' ? `"${x}"` : `${x}`))
-					.join(', ')})`;
+					.join(', ')}])`;
 			case tagged('enum')(x):
-				return `Schema.Enums({ ${Object.entries(x._zod.def.entries)
-					.map(([k, v]) => `${k}: ${v}`)
+				return `Schema.Enum({ ${Object.entries(x._zod.def.entries)
+					.map(([k, v]) => `${k}: ${JSON.stringify(v)}`)
 					.join(', ')} })`;
 			case tagged('array')(x):
 				return `Schema.Array(${x._zod.def.element})`;
@@ -195,29 +199,29 @@ zodToEffect.writeable = <T extends z.core.$ZodType>(schema: T): string =>
 			case tagged('readonly')(x):
 				return x._zod.def.innerType;
 			case tagged('set')(x):
-				return `Schema.Set(${x._zod.def.valueType})`;
+				return `Schema.ReadonlySet(${x._zod.def.valueType})`;
 			case tagged('map')(x):
-				return `Schema.Map({ key: ${x._zod.def.keyType}, value: ${x._zod.def.valueType} })`;
+				return `Schema.ReadonlyMap(${x._zod.def.keyType}, ${x._zod.def.valueType})`;
 			case tagged('nullable')(x):
-				return `Schema.Union(${x._zod.def.innerType}, Schema.Null)`;
+				return `Schema.Union([${x._zod.def.innerType}, Schema.Null])`;
 			case tagged('tuple')(x):
-				return `Schema.Tuple(${x._zod.def.items.join(', ')})`;
+				return `Schema.Tuple([${x._zod.def.items.join(', ')}])`;
 			case tagged('union')(x):
-				return `Schema.Union(${x._zod.def.options.join(', ')})`;
+				return `Schema.Union([${x._zod.def.options.join(', ')}])`;
 			case tagged('intersection')(x):
-				return `${x._zod.def.left}.pipe(Schema.extend(${x._zod.def.right}))`;
+				return `Schema.Struct({ ...${x._zod.def.left}.fields, ...${x._zod.def.right}.fields })`;
 			case tagged('record')(x):
-				return `Schema.Record({ key: ${x._zod.def.keyType}, value: ${x._zod.def.valueType} })`;
+				return `Schema.Record(${x._zod.def.keyType}, ${x._zod.def.valueType})`;
 			case tagged('object')(x):
 				return `Schema.Struct({ ${Object.entries(x._zod.def.shape)
 					.map(([k, v]) => `${k}: ${v}`)
 					.join(', ')} })`;
 			case tagged('template_literal')(x):
-				return `Schema.TemplateLiteral(${x._zod.def.parts
+				return `Schema.TemplateLiteral([${x._zod.def.parts
 					.map((x) => (typeof x === 'string' ? `"${x}"` : `${x}`))
-					.join(', ')})`;
+					.join(', ')}])`;
 			case tagged('file')(x):
-				return 'Schema.declare<File, File, readonly [], never>';
+				return 'Schema.declare<File>';
 			// not sure how these schemas map to Effect:
 			case tagged('lazy')(x):
 			case tagged('prefault')(x):
@@ -231,6 +235,6 @@ zodToEffect.writeable = <T extends z.core.$ZodType>(schema: T): string =>
 				throw Error(makeError(x));
 			}
 			default:
-				return x satisfies never;
+				throw Error(makeError(x));
 		}
 	})(schema);
