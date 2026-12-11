@@ -1,4 +1,4 @@
 /** biome-ignore-all lint/performance/noBarrelFile: we're in library context and need an entry point */
-export { LibSQLDialect } from './dialect.js';
-export type { LibSQLDialectConfig } from './dialect-config.js';
-export { LibSQLDriver } from './driver.js';
+export { LibSQLDialect } from './dialect';
+export type { LibSQLDialectConfig } from './dialect-config';
+export { LibSQLDriver } from './driver';

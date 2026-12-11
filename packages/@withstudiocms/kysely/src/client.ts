@@ -1,17 +1,20 @@
 import { Context, Layer } from 'effect';
 import type { Dialect } from 'kysely';
-import {
-	DBCallbackFailure,
-	type DBClientInterface,
-	type KyselyDBClientLive,
-	makeDBClientLive,
-} from './core/client.js';
+import { type DBClientInterface, type KyselyDBClientLive, makeDBClientLive } from './core/client';
+import type { DBCallbackFailure } from './core/errors';
 
 export type { Dialect } from 'kysely';
+export type { DBCallbackFailure, DBClientInterface, KyselyDBClientLive };
 
-export type { DBClientInterface, KyselyDBClientLive };
-
-export { DBCallbackFailure };
+/**
+ * Implementation interface for the Kysely database client service.
+ */
+export interface KyselyDBClientServiceImpl {
+	/**
+	 * Retrieves a live database client configured for the specified SQL dialect.
+	 */
+	getDBClientLive: <Schema>(dialect: Dialect) => KyselyDBClientLive<Schema>;
+}
 
 /**
  * Factory that creates a live database client configured for the specified SQL dialect.
@@ -32,14 +35,18 @@ export { DBCallbackFailure };
  */
 export const getDBClientLive = <Schema>(dialect: Dialect) => makeDBClientLive<Schema>(dialect);
 
-export class KyselyDBClientService extends Context.Tag(
-	'@withstudiocms/kysely/client/KyselyDBClientService'
-)<
+/**
+ * Service for providing a live Kysely database client.
+ *
+ * This service exposes a method to obtain a live database client configured for a specific SQL dialect.
+ */
+export class KyselyDBClientService extends Context.Service<
 	KyselyDBClientService,
-	{
-		getDBClientLive: <Schema>(dialect: Dialect) => KyselyDBClientLive<Schema>;
-	}
->() {
+	KyselyDBClientServiceImpl
+>()('@withstudiocms/kysely/client/KyselyDBClientService') {
+	/**
+	 * Live layer providing a Kysely database client service.
+	 */
 	static Live = Layer.succeed(this, {
 		getDBClientLive: <Schema>(dialect: Dialect) => getDBClientLive<Schema>(dialect),
 	});

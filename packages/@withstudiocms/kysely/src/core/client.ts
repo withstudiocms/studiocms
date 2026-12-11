@@ -1,7 +1,12 @@
-import { Context, Data, Effect, pipe } from 'effect';
-import * as Schema from 'effect/Schema';
+import { Context, Effect, pipe, Schema } from 'effect';
 import { type Dialect, Kysely, NoResultError } from 'kysely';
-import { type DatabaseError, NotFoundError, QueryError, QueryParseError } from './errors.js';
+import {
+	type DatabaseError,
+	type DBCallbackFailure,
+	NotFoundError,
+	QueryError,
+	QueryParseError,
+} from './errors';
 
 /**
  * Type alias for an Effect-wrapped database operation that accepts a Kysely instance and returns a result.
@@ -20,15 +25,9 @@ import { type DatabaseError, NotFoundError, QueryError, QueryParseError } from '
  * - QueryError: Represents errors that occur during query execution.
  * - DBCallbackFailure: Represents failures that occur within the database callback function.
  */
-export type EffectDb<Schema> = <T>(
-	fn: (db: Kysely<Schema>) => Promise<T>
-) => Effect.Effect.AsEffect<
-	Effect.Effect<
-		T,
-		NotFoundError | QueryError | NotFoundError | QueryError | DBCallbackFailure,
-		never
-	>
->;
+export type EffectDb<S> = <T>(
+	fn: (db: Kysely<S>) => Promise<T>
+) => Effect.Effect<T, NotFoundError | QueryError | DBCallbackFailure>;
 
 /**
  * Type alias for an asynchronous query function that accepts input and returns a Promise of output.
@@ -44,14 +43,6 @@ export type EffectDb<Schema> = <T>(
 export type QueryFn<I, O> = (input: I) => Promise<O>;
 
 /**
- * Custom error class representing a failure that occurs within a database callback function.
- *
- * This error is tagged with 'DBCallbackFailure' and includes a cause property
- * that holds the underlying reason for the failure.
- */
-export class DBCallbackFailure extends Data.TaggedError('DBCallbackFailure')<{ cause: unknown }> {}
-
-/**
  * Type alias for an Effect-wrapped database operation that accepts a Kysely instance and returns a result.
  *
  * This type represents a higher-order function that takes a callback function as an argument.
@@ -68,11 +59,9 @@ export class DBCallbackFailure extends Data.TaggedError('DBCallbackFailure')<{ c
  * - QueryError: Represents errors that occur during query execution.
  * - DBCallbackFailure: Represents failures that occur within the database callback function.
  */
-export type DBCallback<Schema> = <T>(
-	fn: (db: Kysely<Schema>) => Promise<T>
-) => Effect.Effect.AsEffect<
-	Effect.Effect<T, NotFoundError | QueryError | DBCallbackFailure, never>
->;
+export type DBCallback<S> = <T>(
+	fn: (db: Kysely<S>) => Promise<T>
+) => Effect.Effect<T, NotFoundError | QueryError | DBCallbackFailure, never>;
 
 /**
  * Base interface for a database client providing access to the Kysely instance and effectful operations.
@@ -80,30 +69,14 @@ export type DBCallback<Schema> = <T>(
  * Type Parameters:
  * - Schema: The Kysely schema type representing the database structure.
  */
-interface DBClientBase<Schema> {
-	readonly db: Kysely<Schema>;
+interface DBClientBase<S> {
+	readonly db: Kysely<S>;
 	readonly effectDb: <T>(
-		fn: (db: Kysely<Schema>) => Promise<T>
-	) => Effect.Effect.AsEffect<
-		Effect.Effect<T, NotFoundError | QueryError | DBCallbackFailure, never>
-	>;
+		fn: (db: Kysely<S>) => Promise<T>
+	) => Effect.Effect<T, NotFoundError | QueryError | DBCallbackFailure, never>;
 }
 
-/**
- * Interface defining codec-based helpers for database operations.
- *
- * This interface provides methods to create Effect-wrapped database operations that
- * utilize encoding and decoding schemas for input and output data transformations.
- *
- * Type Parameters:
- * - Schema: The Kysely schema type representing the database structure.
- *
- * Methods:
- * - withEncoder: Creates a function that encodes input data before executing a database operation.
- * - withDecoder: Creates a function that decodes output data after executing a database operation.
- * - withCodec: Creates a function that both encodes input data and decodes output data around a database operation.
- */
-interface DBCodecs<Schema> {
+interface DBCodecs<S> {
 	/**
 	 * Creates a function that encodes input data before executing a database operation.
 	 *
@@ -116,9 +89,9 @@ interface DBCodecs<Schema> {
 		callbackFn,
 		encoder,
 	}: {
-		encoder: Schema.Schema<IType, IEncoded>;
+		encoder: Schema.Codec<IType, IEncoded>;
 		callbackFn: (
-			query: DBCallback<Schema>,
+			query: DBCallback<S>,
 			input: IEncoded
 		) => Effect.Effect<O, NotFoundError | QueryError | DBCallbackFailure, never>;
 	}) => (
@@ -137,9 +110,9 @@ interface DBCodecs<Schema> {
 		decoder,
 		callbackFn,
 	}: {
-		decoder: Schema.Schema<OType, OEncoded, never>;
+		decoder: Schema.Codec<OType, OEncoded>;
 		callbackFn: (
-			query: DBCallback<Schema>,
+			query: DBCallback<S>,
 			input: undefined
 		) => Effect.Effect<OEncoded, NotFoundError | QueryError | DBCallbackFailure, never>;
 	}) => () => Effect.Effect<
@@ -162,10 +135,10 @@ interface DBCodecs<Schema> {
 		decoder,
 		callbackFn,
 	}: {
-		encoder: Schema.Schema<IType, IEncoded, never>;
-		decoder: Schema.Schema<OType, OEncoded, never>;
+		encoder: Schema.Codec<IType, IEncoded>;
+		decoder: Schema.Codec<OType, OEncoded>;
 		callbackFn: (
-			query: DBCallback<Schema>,
+			query: DBCallback<S>,
 			input: IEncoded
 		) => Effect.Effect<OEncoded, NotFoundError | QueryError | DBCallbackFailure, never>;
 	}) => (
@@ -179,7 +152,7 @@ interface DBCodecs<Schema> {
  * Type Parameters:
  * - Schema: The Kysely schema type representing the database structure.
  */
-export interface DBClientInterface<Schema> extends DBClientBase<Schema>, DBCodecs<Schema> {}
+export interface DBClientInterface<S> extends DBClientBase<S>, DBCodecs<S> {}
 
 /**
  * Type alias for an Effect that yields a Kysely database client for the specified schema.
@@ -190,11 +163,7 @@ export interface DBClientInterface<Schema> extends DBClientBase<Schema>, DBCodec
  * Type Parameters:
  * - Schema: The Kysely schema type representing the database structure.
  */
-export type KyselyDBClientRaw<Schema> = Effect.Effect<
-	DBClientInterface<Schema>,
-	never,
-	Kysely<Schema>
->;
+export type KyselyDBClientRaw<S> = Effect.Effect<DBClientInterface<S>, never, Kysely<S>>;
 
 /**
  * Type alias for an Effect that provides a live Kysely database client for the specified schema.
@@ -206,7 +175,34 @@ export type KyselyDBClientRaw<Schema> = Effect.Effect<
  * Type Parameters:
  * - Schema: The Kysely schema type representing the database structure.
  */
-export type KyselyDBClientLive<Schema> = Effect.Effect<DBClientInterface<Schema>, never, never>;
+export type KyselyDBClientLive<S> = Effect.Effect<DBClientInterface<S>, never, never>;
+
+/**
+ * Converts a query function into an Effect-wrapped operation.
+ *
+ * This function takes a query function and its input, and returns an Effect that,
+ * when executed, attempts to run the query. If the query succeeds, the Effect resolves
+ * to the query result. If the query fails with a NoResultError, the Effect fails with
+ * a NotFoundError. For other errors, the Effect fails with a QueryError.
+ *
+ * @param query The query function to be executed.
+ * @param input The input value to be passed to the query function.
+ * @returns An Effect that resolves to the query result or fails with an appropriate error.
+ */
+const toEffect = <I, O>(
+	query: QueryFn<I, O>,
+	input: I
+): Effect.Effect<O, NotFoundError | QueryError, never> =>
+	Effect.tryPromise({
+		try: () => query(input),
+		catch: (error) => {
+			if (error instanceof NoResultError) return new NotFoundError();
+
+			if (error instanceof Error) return new QueryError({ message: error.message });
+
+			return new QueryError({ message: String(error) });
+		},
+	});
 
 /**
  * Encode a value using the provided schema and normalize schema parse errors into QueryParseError.
@@ -227,10 +223,10 @@ export type KyselyDBClientLive<Schema> = Effect.Effect<DBClientInterface<Schema>
  * - This function delegates encoding to the schema's encode function and maps any schema parse
  *   errors to QueryParseError to provide a consistent error type for callers.
  */
-const encode = <IEncoded, IType>(inputSchema: Schema.Schema<IType, IEncoded>, input: IType) =>
+const encode = <IEncoded, IType>(inputSchema: Schema.Codec<IType, IEncoded>, input: IType) =>
 	pipe(
 		input,
-		Schema.encode(inputSchema),
+		Schema.encodeEffect(inputSchema),
 		Effect.mapError((parseError) => new QueryParseError({ parseError }))
 	);
 
@@ -248,107 +244,40 @@ const encode = <IEncoded, IType>(inputSchema: Schema.Schema<IType, IEncoded>, in
  * This helper pipes `encoded` through the schema decoder and maps any parse errors to a `QueryParseError`
  * so callers receive a consistent error type for schema validation failures.
  */
-const decode = <OEncoded, OType>(outputSchema: Schema.Schema<OType, OEncoded>, encoded: OEncoded) =>
+const decode = <OEncoded, OType>(outputSchema: Schema.Codec<OType, OEncoded>, encoded: OEncoded) =>
 	pipe(
 		encoded,
-		Schema.decode(outputSchema),
+		Schema.decodeEffect(outputSchema),
 		Effect.mapError((parseError) => new QueryParseError({ parseError }))
 	);
 
 /**
- * Wraps an asynchronous query function in an Effect that captures its result or maps thrown values
- * to well-typed domain errors.
- *
- * @template I - Type of the input passed to the query function.
- * @template O - Type of the output resolved by the query function.
- * @param query - An async function that accepts an input of type I and returns a Promise<O>.
- * @param input - The input value to supply to the query when the effect is executed.
- * @returns An Effect that, when executed, will:
- *   - resolve with the query's result (O) if the promise fulfills, or
- *   - fail with:
- *     - NotFoundError when the original error is a NoResultError,
- *     - QueryError containing the original Error.message when the original error is an Error,
- *     - QueryError containing String(error) for any other thrown value.
- *
- * Notes:
- * - The Effect is created using Effect.tryPromise, so execution is deferred until the Effect is run.
- * - This function standardizes error shapes for upstream consumers of the Effect.
- */
-const toEffect = <I, O>(query: QueryFn<I, O>, input: I) =>
-	Effect.tryPromise({
-		try: () => query(input),
-		/* v8 ignore start */
-		catch: (error) => {
-			if (error instanceof NoResultError) {
-				return new NotFoundError();
-			}
-
-			if (error instanceof Error) {
-				return new QueryError({ message: error.message });
-			}
-
-			return new QueryError({ message: String(error) });
-		},
-		/* v8 ignore stop */
-	});
-
-/**
- * Creates a strongly-typed context tag for a Kysely client bound to a specific database schema.
- *
- * The returned Context.GenericTag can be used as a unique key for registering or retrieving
- * a Kysely instance from a dependency-injection or context system while preserving the
- * compile-time schema information provided via the generic parameter.
+ * Creates a context service tag for a Kysely client bound to a specific database schema.
  *
  * @template Schema - The Kysely schema type that describes the database tables and columns.
- * @returns Context.GenericTag<Kysely<Schema>> — a tag identifying the Kysely client instance for the given schema.
+ * @returns Context.Service<Kysely<Schema>> — a tag identifying the Kysely client instance for the given schema.
  */
-export const kyselyClient = <Schema>() =>
-	Context.GenericTag<Kysely<Schema>>('@withstudiocms/kysely/KyselyClient');
+export const kyselyClient = <S>() =>
+	Context.Service<Kysely<S>>('@withstudiocms/kysely/core/client.kyselyClient');
 
 /**
- * Factory function to create a Kysely database client for the specified schema and SQL dialect.
+ * Creates a new Kysely client instance for the given schema and dialect.
  *
- * @template Schema - The database schema type used by the Kysely client.
- * @param dialect - The SQL dialect implementation to use with Kysely (e.g., PostgresDialect, MysqlDialect).
- * @returns A Kysely<Schema> instance configured with the provided dialect.
- *
- * @example
- * ```ts
- * export const makeDBClientLive = <Schema>(dialect: Dialect) =>
- *   dbClient<Schema>().pipe(
- *     Effect.provideService(kyselyClient<Schema>(), makeKyselyClient(dialect))
- *   );
- * ```
+ * @template S - The Kysely schema type describing the database tables and columns.
+ * @param dialect - The database dialect to use for the Kysely client.
+ * @returns A new Kysely client instance configured with the specified schema and dialect.
  */
-const makeKyselyClient = <Schema>(dialect: Dialect) => {
-	const db = new Kysely<Schema>({
-		dialect,
-	});
-	return db;
-};
-
-///
+const makeKyselyClient = <S>(dialect: Dialect) => new Kysely<S>({ dialect });
 
 /**
- * Create a typed database client wrapped in Effect-based helpers.
+ * Creates a new database client instance wrapped in an Effect context.
  *
- * This factory returns an Effect that, when executed, yields an object containing:
- * - db: a helper to run arbitrary asynchronous operations against the underlying Kysely instance as an Effect.
- * - withEncoder: a helper that accepts a codec (encoder) and a query function that expects encoded input; it returns a function that
- *   accepts the decoded input, encodes it, and runs the query, returning an Effect with the query result or a DatabaseError.
- * - withDecoder: a helper that accepts a codec (decoder) and a query function that returns encoded output as an Effect; it returns
- *   a zero-argument function that runs the query and decodes the result, returning an Effect with the decoded output or a DatabaseError.
- * - withCodec: a combined helper that accepts both encoder and decoder and a query function that accepts encoded input and returns
- *   encoded output; it returns a function that accepts decoded input, encodes it, runs the query, decodes the result, and yields
- *   the decoded output as an Effect or a DatabaseError.
- *
- * The returned value is an Effect generator (Effect.Effect) that encapsulates creation of the underlying Kysely client
- * (via kyselyClient) and wiring of the helper functions. All operations exposed by the helpers return Effect.Effect values
- * and therefore are lazy until executed by the Effect runtime.
+ * @template S - The Kysely schema type describing the database tables and columns.
+ * @returns An Effect-wrapped database client providing access to the Kysely instance and helper functions.
  */
-const dbClient = <Schema>(): KyselyDBClientRaw<Schema> =>
+const dbClient = <S>(): KyselyDBClientRaw<S> =>
 	Effect.gen(function* () {
-		const db = yield* kyselyClient<Schema>();
+		const db = yield* kyselyClient<S>();
 
 		/**
 		 * Effect-wrapped helper that runs an asynchronous operation against the shared Kysely<Schema> instance.
@@ -364,7 +293,7 @@ const dbClient = <Schema>(): KyselyDBClientRaw<Schema> =>
 		 * @example
 		 * const effect = db((client) => client.selectFrom('users').selectAll().execute());
 		 */
-		const effectDb: EffectDb<Schema> = Effect.fn(<T>(fn: (db: Kysely<Schema>) => Promise<T>) =>
+		const effectDb: EffectDb<S> = Effect.fn(<T>(fn: (db: Kysely<S>) => Promise<T>) =>
 			toEffect(fn, db)
 		);
 
@@ -384,22 +313,19 @@ const dbClient = <Schema>(): KyselyDBClientRaw<Schema> =>
 		 *
 		 * @returns A function that accepts input: CIType and returns Effect.Effect<O, DatabaseError>. The effect encodes the input and runs the query inside the Effect runtime.
 		 */
-		const withEncoder: DBCodecs<Schema>['withEncoder'] =
+		const withEncoder: DBCodecs<S>['withEncoder'] =
 			<IEncoded, IType, O>({
 				callbackFn,
 				encoder,
 			}: {
-				encoder: Schema.Schema<IType, IEncoded>;
+				encoder: Schema.Codec<IType, IEncoded>;
 				callbackFn: (
-					query: DBCallback<Schema>,
+					query: DBCallback<S>,
 					input: IEncoded
 				) => Effect.Effect<O, NotFoundError | QueryError | DBCallbackFailure, never>;
 			}) =>
 			(input: IType) =>
-				Effect.gen(function* () {
-					const encoded = yield* encode(encoder, input as unknown as IType);
-					return yield* callbackFn(effectDb, encoded);
-				});
+				encode(encoder, input).pipe(Effect.flatMap((encoded) => callbackFn(effectDb, encoded)));
 
 		/**
 		 * Create an effectful operation that runs a query and decodes its result.
@@ -423,22 +349,19 @@ const dbClient = <Schema>(): KyselyDBClientRaw<Schema> =>
 		 * const run = withDecoder({ decoder: userSchema, query: fetchUserRow });
 		 * const effect = run(); // Effect< userType, DatabaseError >
 		 */
-		const withDecoder: DBCodecs<Schema>['withDecoder'] =
+		const withDecoder: DBCodecs<S>['withDecoder'] =
 			<OEncoded, OType>({
 				decoder,
 				callbackFn,
 			}: {
-				decoder: Schema.Schema<OType, OEncoded, never>;
+				decoder: Schema.Codec<OType, OEncoded, never>;
 				callbackFn: (
-					query: DBCallback<Schema>,
+					query: DBCallback<S>,
 					input: undefined
 				) => Effect.Effect<OEncoded, NotFoundError | QueryError | DBCallbackFailure, never>;
 			}) =>
 			(): Effect.Effect<OType, DatabaseError | NotFoundError | QueryError | DBCallbackFailure> =>
-				Effect.gen(function* () {
-					const res = yield* callbackFn(effectDb, undefined);
-					return yield* decode(decoder, res);
-				});
+				callbackFn(effectDb, undefined).pipe(Effect.flatMap((res) => decode(decoder, res)));
 
 		/**
 		 * Creates a codec-wrapped query function that composes an encoder, a query, and a decoder into a single Effectful operation.
@@ -470,27 +393,26 @@ const dbClient = <Schema>(): KyselyDBClientRaw<Schema> =>
 		 * // getUser returns Effect<User, DatabaseError>
 		 * const effect = getUser({ id: 'abc' });
 		 */
-		const withCodec: DBCodecs<Schema>['withCodec'] =
+		const withCodec: DBCodecs<S>['withCodec'] =
 			<IEncoded, IType, OEncoded, OType>({
 				encoder,
 				decoder,
 				callbackFn,
 			}: {
-				encoder: Schema.Schema<IType, IEncoded, never>;
-				decoder: Schema.Schema<OType, OEncoded, never>;
+				encoder: Schema.Codec<IType, IEncoded>;
+				decoder: Schema.Codec<OType, OEncoded>;
 				callbackFn: (
-					query: DBCallback<Schema>,
+					query: DBCallback<S>,
 					input: IEncoded
 				) => Effect.Effect<OEncoded, NotFoundError | QueryError | DBCallbackFailure, never>;
 			}) =>
 			(
 				input: IType
 			): Effect.Effect<OType, DatabaseError | NotFoundError | QueryError | DBCallbackFailure> =>
-				Effect.gen(function* () {
-					const encoded = yield* encode(encoder, input as unknown as IType);
-					const res = yield* callbackFn(effectDb, encoded);
-					return yield* decode(decoder, res);
-				});
+				encode(encoder, input).pipe(
+					Effect.flatMap((encoded) => callbackFn(effectDb, encoded)),
+					Effect.flatMap((res) => decode(decoder, res))
+				);
 
 		return {
 			db,
@@ -498,7 +420,7 @@ const dbClient = <Schema>(): KyselyDBClientRaw<Schema> =>
 			withCodec,
 			withDecoder,
 			withEncoder,
-		} as DBClientInterface<Schema>;
+		} as DBClientInterface<S>;
 	});
 
 /**
@@ -521,5 +443,5 @@ const dbClient = <Schema>(): KyselyDBClientRaw<Schema> =>
  * }));
  * ```
  */
-export const makeDBClientLive = <Schema>(dialect: Dialect): KyselyDBClientLive<Schema> =>
-	dbClient<Schema>().pipe(Effect.provideService(kyselyClient<Schema>(), makeKyselyClient(dialect)));
+export const makeDBClientLive = <S>(dialect: Dialect): KyselyDBClientLive<S> =>
+	dbClient<S>().pipe(Effect.provideService(kyselyClient<S>(), makeKyselyClient(dialect)));

@@ -1,4 +1,3 @@
-import { ParseError, Unexpected } from 'effect/ParseResult';
 import { describe, expect } from 'vitest';
 import { MigratorError, NotFoundError, QueryError, QueryParseError } from '../../src/core/errors';
 import { allureTester, parentSuiteName, sharedTags } from '../test-utils';
@@ -17,7 +16,7 @@ describe(parentSuiteName, () => {
 			tags: [...sharedTags, 'core', 'errors'],
 		});
 		const error = new QueryParseError({
-			parseError: new ParseError({ issue: new Unexpected('Unexpected token') }),
+			parseError: new Error('Unexpected token'),
 		});
 
 		expect(error).toBeInstanceOf(QueryParseError);

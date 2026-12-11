@@ -102,13 +102,12 @@ describe(parentSuiteName, () => {
 			const selectEntry = withDecoder({
 				decoder: testTable.Select,
 				callbackFn: (db) =>
-					db(
-						(client) =>
-							client
-								.selectFrom('test_table')
-								.selectAll()
-								.where('id', '=', testId)
-								.executeTakeFirstOrThrow() as Promise<{ id: number; name: string }>
+					db((client) =>
+						client
+							.selectFrom('test_table')
+							.selectAll()
+							.where('id', '=', testId)
+							.executeTakeFirstOrThrow()
 					),
 			});
 
@@ -157,13 +156,12 @@ describe(parentSuiteName, () => {
 				encoder: Schema.Number,
 				decoder: testTable.Select,
 				callbackFn: (db, id) =>
-					db(
-						(client) =>
-							client
-								.selectFrom('test_table')
-								.selectAll()
-								.where('id', '=', id)
-								.executeTakeFirstOrThrow() as Promise<{ id: number; name: string }>
+					db((client) =>
+						client
+							.selectFrom('test_table')
+							.selectAll()
+							.where('id', '=', id)
+							.executeTakeFirstOrThrow()
 					),
 			});
 

@@ -24,9 +24,12 @@
     "provenance": true
   },
   "sideEffects": false,
-  "files": [
-    "dist"
-  ],
+	"files": [
+		"dist",
+		"LICENSE",
+		"CHANGELOG.md",
+		"README.md"
+	],
   "scripts": {
     "build": "tsdown --config tsdown.config.ts --clean && tsc --emitDeclarationOnly --declaration",
     "dev": "tsdown --config tsdown.config.ts --no-clean",
@@ -91,7 +94,8 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
-    "@types/pg": "catalog:kysely"
+    "@types/pg": "catalog:kysely",
+    "effect": "catalog:effect"
   },
   "peerDependencies": {
     "@libsql/client": "catalog:kysely",
