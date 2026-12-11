@@ -1,13 +1,12 @@
-import { HttpApi, HttpApiGroup } from '@effect/platform';
-import { Description, License, Title, Transform, Version } from '@effect/platform/OpenApi';
+import { HttpApi, HttpApiGroup } from 'effect/http-api';
+import { Description, License, Title, Transform, Version } from 'effect/http-api/OpenApi';
 import pkg from '../../package.json';
-import { StudioCMSLicenseAnnotation, StudioCMSTransformAnnotation } from '../consts.js';
-import { IntegrationsAPIError } from './errors.js';
-import { DbStudioQueryPost } from './routes/db-studio.js';
-import { storageManagerPost, storageManagerPut } from './routes/storage.js';
+import { StudioCMSLicenseAnnotation, StudioCMSTransformAnnotation } from '../consts';
+import { DbStudioQueryPost } from './routes/db-studio';
+import { storageManagerPost, storageManagerPut } from './routes/storage';
 
-export * from './errors.js';
-export * from './schemas.js';
+export * from './errors';
+export * from './schemas';
 
 /**
  * Integrations API group for StudioCMS.
@@ -25,11 +24,7 @@ export class DBStudioApi extends HttpApiGroup.make('dbStudio')
 	)
 	.annotate(Version, pkg.version)
 	.annotate(License, StudioCMSLicenseAnnotation)
-
-	// Db Studio Endpoints
 	.add(DbStudioQueryPost)
-
-	.addError(IntegrationsAPIError, { status: 500 })
 	.prefix('/integrations') {}
 
 /**
@@ -48,12 +43,8 @@ export class StorageManagerApi extends HttpApiGroup.make('storageManager')
 	)
 	.annotate(Version, pkg.version)
 	.annotate(License, StudioCMSLicenseAnnotation)
-
-	// Storage Manager Endpoints
 	.add(storageManagerPost)
 	.add(storageManagerPut)
-
-	.addError(IntegrationsAPIError, { status: 500 })
 	.prefix('/integrations') {}
 
 /**

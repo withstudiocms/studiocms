@@ -1,22 +1,21 @@
-import { HttpApiGroup } from '@effect/platform';
-import { Description, ExternalDocs, License, Title, Version } from '@effect/platform/OpenApi';
-import { restApiV1VersionAnnotation, StudioCMSLicenseAnnotation } from '../../../consts.js';
-import { RestAPIError } from '../../errors.js';
-import { RestAPIAuthorization } from '../../middleware.js';
+import { HttpApiGroup } from 'effect/http-api';
+import { Description, ExternalDocs, License, Title, Version } from 'effect/http-api/OpenApi';
+import { restApiV1VersionAnnotation, StudioCMSLicenseAnnotation } from '../../../consts';
+import { RestAPIAuthorization } from '../../../middleware';
 import {
 	CategoryByIdDelete,
 	CategoryByIdGet,
 	CategoryByIdPatch,
 	CategoryIndexGet,
 	CategoryIndexPost,
-} from './categories.js';
+} from './categories';
 import {
 	FolderByIdDelete,
 	FolderByIdGet,
 	FolderByIdPatch,
 	FolderIndexGet,
 	FolderIndexPost,
-} from './folders.js';
+} from './folders';
 import {
 	PagesByIdDelete,
 	PagesByIdGet,
@@ -25,16 +24,16 @@ import {
 	PagesByIdPatch,
 	PagesIndexGet,
 	PagesIndexPost,
-} from './pages.js';
-import { SettingsIndexGet, SettingsIndexPatch } from './settings.js';
-import { TagsByIdDelete, TagsByIdGet, TagsByIdPatch, TagsIndexGet, TagsIndexPost } from './tags.js';
+} from './pages';
+import { SettingsIndexGet, SettingsIndexPatch } from './settings';
+import { TagsByIdDelete, TagsByIdGet, TagsByIdPatch, TagsIndexGet, TagsIndexPost } from './tags';
 import {
 	UsersByIdDelete,
 	UsersByIdGet,
 	UsersByIdPatch,
 	UsersIndexGet,
 	UsersIndexPost,
-} from './users.js';
+} from './users';
 
 /**
  * Secure REST API v1 specification for StudioCMS.
@@ -102,6 +101,4 @@ export class RestApiV1SecureSpec extends HttpApiGroup.make('restV1')
 	.add(SettingsIndexGet)
 	.add(SettingsIndexPatch)
 	.middleware(RestAPIAuthorization)
-	.addError(RestAPIError, { status: 404 })
-	.addError(RestAPIError, { status: 500 })
 	.prefix('/rest/v1') {}

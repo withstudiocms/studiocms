@@ -1,9 +1,10 @@
-import { HttpApiEndpoint } from '@effect/platform';
-import { Description, Summary, Title } from '@effect/platform/OpenApi';
-import * as Schema from 'effect/Schema';
-import { AstroLocalsMiddleware } from '../../astro-context.js';
-import { DashboardAPIError } from '../errors.js';
-import { ResendVerifyEmailPayload, successResponseSchema, verifyEmailParams } from '../schemas.js';
+import { Schema } from 'effect';
+import { HttpApiEndpoint } from 'effect/http-api';
+import { Unauthorized } from 'effect/http-api/HttpApiError';
+import { Description, Summary, Title } from 'effect/http-api/OpenApi';
+import { AstroLocalsMiddleware } from '../../middleware';
+import { DashboardAPIError } from '../errors';
+import { ResendVerifyEmailPayload, successResponseSchema } from '../schemas';
 
 /**
  * Resend Verify Email Endpoint
@@ -16,7 +17,23 @@ import { ResendVerifyEmailPayload, successResponseSchema, verifyEmailParams } fr
  */
 export const resendVerifyEmailPost = HttpApiEndpoint.post(
 	'resendVerifyEmail',
-	'/resend-verify-email'
+	'/resend-verify-email',
+	{
+		payload: ResendVerifyEmailPayload,
+		success: successResponseSchema,
+		error: Schema.Union([
+			DashboardAPIError.annotate({
+				httpApiStatus: 400,
+			}),
+			DashboardAPIError.annotate({
+				httpApiStatus: 403,
+			}),
+			DashboardAPIError.annotate({
+				httpApiStatus: 500,
+			}),
+			Unauthorized.annotate({ httpApiStatus: 401 }),
+		]),
+	}
 )
 	.annotate(Title, 'Resend Verify Email')
 	.annotate(Summary, 'Resend the verification email to the user')
@@ -24,13 +41,7 @@ export const resendVerifyEmailPost = HttpApiEndpoint.post(
 		Description,
 		'Resends the verification email to the user.\n\n> [!note]\n> This endpoint verifies User authentication using [Astro Locals Context](https://docs.astro.build/en/guides/middleware/#storing-data-in/contextlocals) and requires users to be logged into the current StudioCMS instance.'
 	)
-	.middleware(AstroLocalsMiddleware)
-	.setPayload(ResendVerifyEmailPayload)
-	.addSuccess(successResponseSchema)
-	.addError(DashboardAPIError, { status: 400 })
-	.addError(DashboardAPIError, { status: 401 })
-	.addError(DashboardAPIError, { status: 403 })
-	.addError(DashboardAPIError, { status: 500 });
+	.middleware(AstroLocalsMiddleware);
 
 /**
  * Verify Email Endpoint
@@ -41,22 +52,32 @@ export const resendVerifyEmailPost = HttpApiEndpoint.post(
  * - This endpoint requires user authentication via Astro Locals Context.
  * - Users must be logged into the current StudioCMS instance with appropriate permissions to use this endpoint.
  */
-export const verifyEmailGet = HttpApiEndpoint.get('verifyEmail', '/verify-email')
+export const verifyEmailGet = HttpApiEndpoint.get('verifyEmail', '/verify-email', {
+	params: {
+		token: Schema.String,
+		userId: Schema.String,
+	},
+	success: Schema.Null.annotate({
+		httpApiStatus: 302,
+		Description: 'Redirect... (Location header set to URL)',
+	}),
+	error: Schema.Union([
+		DashboardAPIError.annotate({
+			httpApiStatus: 400,
+		}),
+		Unauthorized.annotate({ httpApiStatus: 401 }),
+		DashboardAPIError.annotate({
+			httpApiStatus: 403,
+		}),
+		DashboardAPIError.annotate({
+			httpApiStatus: 500,
+		}),
+	]),
+})
 	.annotate(Title, 'Verify Email')
 	.annotate(Summary, 'Verify the user email using the provided token')
 	.annotate(
 		Description,
 		'Verifies the user email using the provided token.\n\n> [!note]\n> This endpoint verifies User authentication using [Astro Locals Context](https://docs.astro.build/en/guides/middleware/#storing-data-in/contextlocals) and requires users to be logged into the current StudioCMS instance.'
 	)
-	.middleware(AstroLocalsMiddleware)
-	.setUrlParams(verifyEmailParams)
-	.addSuccess(
-		Schema.Null.annotations({
-			Description: 'Redirect... (Location header set to URL)',
-		}),
-		{ status: 302 } // Astro Redirects default to 302
-	)
-	.addError(DashboardAPIError, { status: 400 })
-	.addError(DashboardAPIError, { status: 401 })
-	.addError(DashboardAPIError, { status: 403 })
-	.addError(DashboardAPIError, { status: 500 });
+	.middleware(AstroLocalsMiddleware);

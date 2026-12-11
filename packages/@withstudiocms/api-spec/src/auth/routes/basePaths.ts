@@ -1,14 +1,14 @@
-import { HttpApiEndpoint } from '@effect/platform';
-import { NotFound } from '@effect/platform/HttpApiError';
-import { Description, Summary, Title } from '@effect/platform/OpenApi';
-import * as Schema from 'effect/Schema';
-import { AuthAPIError } from '../errors.js';
+import { Schema } from 'effect';
+import { HttpApiEndpoint } from 'effect/http-api';
+import { NotFound } from 'effect/http-api/HttpApiError';
+import { Description, Summary, Title } from 'effect/http-api/OpenApi';
+import { AuthAPIError } from '../errors';
 import {
 	AuthAPISuccess,
 	JsonEmailPayload,
 	JsonRegisterPayload,
 	JsonUserPasswordPayload,
-} from '../schemas.js';
+} from '../schemas';
 
 /**
  * Endpoint for initiating forgot password process.
@@ -21,16 +21,27 @@ import {
  * @throws {AuthAPIError} Returns a 403 status code for forbidden access
  * @throws {AuthAPIError} Returns a 500 status code on server error
  */
-export const forgotPasswordPost = HttpApiEndpoint.post('forgotPassword', '/forgot-password')
+export const forgotPasswordPost = HttpApiEndpoint.post('forgotPassword', '/forgot-password', {
+	payload: JsonEmailPayload,
+	success: AuthAPISuccess,
+	error: Schema.Union([
+		NotFound.annotate({
+			httpApiStatus: 404,
+		}),
+		AuthAPIError.annotate({
+			httpApiStatus: 400,
+		}),
+		AuthAPIError.annotate({
+			httpApiStatus: 403,
+		}),
+		AuthAPIError.annotate({
+			httpApiStatus: 500,
+		}),
+	]),
+})
 	.annotate(Title, 'Forgot Password')
 	.annotate(Summary, 'Initiate password reset process')
-	.annotate(Description, 'Sends a password reset email to the user if the email is registered.')
-	.setPayload(JsonEmailPayload)
-	.addSuccess(AuthAPISuccess)
-	.addError(NotFound, { status: 404 })
-	.addError(AuthAPIError, { status: 400 })
-	.addError(AuthAPIError, { status: 403 })
-	.addError(AuthAPIError, { status: 500 });
+	.annotate(Description, 'Sends a password reset email to the user if the email is registered.');
 
 /**
  * Endpoint for user login.
@@ -44,21 +55,29 @@ export const forgotPasswordPost = HttpApiEndpoint.post('forgotPassword', '/forgo
  * @throws {AuthAPIError} Returns a 403 status code for forbidden access
  * @throws {AuthAPIError} Returns a 500 status code on server error
  */
-export const loginPost = HttpApiEndpoint.post('login', '/login')
+export const loginPost = HttpApiEndpoint.post('login', '/login', {
+	payload: JsonUserPasswordPayload,
+	success: Schema.Struct({ ok: Schema.Boolean }).annotate({
+		description: 'Returns an empty response on successful login for frontend to handle.',
+	}),
+	error: Schema.Union([
+		NotFound.annotate({
+			httpApiStatus: 404,
+		}),
+		AuthAPIError.annotate({
+			httpApiStatus: 400,
+		}),
+		AuthAPIError.annotate({
+			httpApiStatus: 403,
+		}),
+		AuthAPIError.annotate({
+			httpApiStatus: 500,
+		}),
+	]),
+})
 	.annotate(Title, 'Login')
 	.annotate(Summary, 'Authenticate user and create a session')
-	.annotate(Description, 'Authenticates the user with provided credentials and creates a session.')
-	.setPayload(JsonUserPasswordPayload)
-	.addSuccess(
-		Schema.Struct({ ok: Schema.Boolean }).annotations({
-			description: 'Returns an empty response on successful login for frontend to handle.',
-		}),
-		{ status: 200 }
-	)
-	.addError(AuthAPIError, { status: 400 })
-	.addError(NotFound, { status: 404 })
-	.addError(AuthAPIError, { status: 403 })
-	.addError(AuthAPIError, { status: 500 });
+	.annotate(Description, 'Authenticates the user with provided credentials and creates a session.');
 
 /**
  * Endpoint for user logout.
@@ -69,18 +88,23 @@ export const loginPost = HttpApiEndpoint.post('login', '/login')
  * @returns A redirect response on successful logout
  * @throws {AuthAPIError} Returns a 500 status code on server error
  */
-export const logoutPost = HttpApiEndpoint.post('logout', '/logout')
+export const logoutPost = HttpApiEndpoint.post('logout', '/logout', {
+	success: Schema.Null.annotate({
+		Description: 'Redirect... (Location header set to URL)',
+		httpApiStatus: 302,
+	}),
+	error: Schema.Union([
+		NotFound.annotate({
+			httpApiStatus: 404,
+		}),
+		AuthAPIError.annotate({
+			httpApiStatus: 500,
+		}),
+	]),
+})
 	.annotate(Title, 'Logout')
 	.annotate(Summary, 'Terminate user session')
-	.annotate(Description, 'Logs out the user by terminating the current session.')
-	.addSuccess(
-		Schema.Null.annotations({
-			Description: 'Redirect... (Location header set to URL)',
-		}),
-		{ status: 302 } // Astro Redirects default to 302
-	)
-	.addError(NotFound, { status: 404 })
-	.addError(AuthAPIError, { status: 500 });
+	.annotate(Description, 'Logs out the user by terminating the current session.');
 
 /**
  * Endpoint for user registration.
@@ -93,17 +117,23 @@ export const logoutPost = HttpApiEndpoint.post('logout', '/logout')
  * @throws {AuthAPIError} Returns a 400 status code for bad requests
  * @throws {AuthAPIError} Returns a 500 status code on server error
  */
-export const registerPost = HttpApiEndpoint.post('register', '/register')
+export const registerPost = HttpApiEndpoint.post('register', '/register', {
+	success: Schema.Struct({ ok: Schema.Boolean }).annotate({
+		description: 'Returns an empty response on successful registration for frontend to handle.',
+	}),
+	payload: JsonRegisterPayload,
+	error: Schema.Union([
+		NotFound.annotate({
+			httpApiStatus: 404,
+		}),
+		AuthAPIError.annotate({
+			httpApiStatus: 400,
+		}),
+		AuthAPIError.annotate({
+			httpApiStatus: 500,
+		}),
+	]),
+})
 	.annotate(Title, 'Register')
 	.annotate(Summary, 'Create a new user account')
-	.annotate(Description, 'Registers a new user account with the provided details.')
-	.setPayload(JsonRegisterPayload)
-	.addSuccess(
-		Schema.Struct({ ok: Schema.Boolean }).annotations({
-			description: 'Returns an empty response on successful registration for frontend to handle.',
-		}),
-		{ status: 200 }
-	)
-	.addError(NotFound, { status: 404 })
-	.addError(AuthAPIError, { status: 400 })
-	.addError(AuthAPIError, { status: 500 });
+	.annotate(Description, 'Registers a new user account with the provided details.');

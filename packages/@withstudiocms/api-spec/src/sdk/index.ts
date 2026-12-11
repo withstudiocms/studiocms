@@ -1,17 +1,16 @@
-import { HttpApi, HttpApiGroup } from '@effect/platform';
-import { Description, License, Title, Transform, Version } from '@effect/platform/OpenApi';
+import { HttpApi, HttpApiGroup } from 'effect/http-api';
+import { Description, License, Title, Transform, Version } from 'effect/http-api/OpenApi';
 import pkg from '../../package.json';
-import { StudioCMSLicenseAnnotation, StudioCMSTransformAnnotation } from '../consts.js';
-import { SDKAPIError } from './errors.js';
+import { StudioCMSLicenseAnnotation, StudioCMSTransformAnnotation } from '../consts';
 import {
 	fullChangelogPost,
 	renderMarkdown,
 	updateLatestVersionCacheGet,
 	userListItems,
-} from './routes/index.js';
+} from './routes/index';
 
-export * from './errors.js';
-export * from './schemas.js';
+export * from './errors';
+export * from './schemas';
 
 /**
  * SDK Utilities API specification group for StudioCMS.
@@ -27,7 +26,6 @@ export class SDKUtils extends HttpApiGroup.make('utils')
 	.annotate(License, StudioCMSLicenseAnnotation)
 	.add(renderMarkdown)
 	.add(userListItems)
-	.addError(SDKAPIError, { status: 500 })
 	.prefix('/sdk') {}
 
 /**
@@ -54,7 +52,6 @@ export class SDKApi extends HttpApiGroup.make('sdk')
 	.annotate(License, StudioCMSLicenseAnnotation)
 	.add(fullChangelogPost)
 	.add(updateLatestVersionCacheGet)
-	.addError(SDKAPIError, { status: 500 })
 	.prefix('/sdk') {}
 
 /**
