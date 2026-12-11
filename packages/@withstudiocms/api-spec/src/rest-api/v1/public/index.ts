@@ -1,11 +1,10 @@
-import { HttpApiGroup } from '@effect/platform';
-import { Description, ExternalDocs, License, Title, Version } from '@effect/platform/OpenApi';
-import { restApiV1VersionAnnotation, StudioCMSLicenseAnnotation } from '../../../consts.js';
-import { RestAPIError } from '../../errors.js';
-import { CategoryByIdGet, CategoryIndexGet } from './categories.js';
-import { FolderByIdGet, FoldersIndexGet } from './folders.js';
-import { PageByIdGet, PageIndexGet } from './pages.js';
-import { TagByIdGet, TagIndexGet } from './tags.js';
+import { HttpApiGroup } from 'effect/http-api';
+import { Description, ExternalDocs, License, Title, Version } from 'effect/http-api/OpenApi';
+import { restApiV1VersionAnnotation, StudioCMSLicenseAnnotation } from '../../../consts';
+import { CategoryByIdGet, CategoryIndexGet } from './categories';
+import { FolderByIdGet, FoldersIndexGet } from './folders';
+import { PageByIdGet, PageIndexGet } from './pages';
+import { TagByIdGet, TagIndexGet } from './tags';
 
 /**
  * REST API v1 Public Specification
@@ -53,6 +52,4 @@ export class RestApiV1PublicSpec extends HttpApiGroup.make('restV1Public')
 	.add(PageByIdGet)
 	.add(TagIndexGet)
 	.add(TagByIdGet)
-	.addError(RestAPIError, { status: 404 })
-	.addError(RestAPIError, { status: 500 })
 	.prefix('/rest/v1/public') {}

@@ -1,13 +1,15 @@
-import { HttpApiEndpoint } from '@effect/platform';
-import { Description, Summary, Title } from '@effect/platform/OpenApi';
-import { AstroLocalsMiddleware } from '../../astro-context.js';
-import { DashboardAPIError } from '../errors.js';
+import { Schema } from 'effect';
+import { HttpApiEndpoint } from 'effect/http-api';
+import { Unauthorized } from 'effect/http-api/HttpApiError';
+import { Description, Summary, Title } from 'effect/http-api/OpenApi';
+import { AstroLocalsMiddleware } from '../../middleware';
+import { DashboardAPIError } from '../errors';
 import {
 	successResponseSchema,
 	UpdateUserNotificationsPayload,
 	UsersDeletePayload,
 	UsersPostPayload,
-} from '../schemas.js';
+} from '../schemas';
 
 /**
  * Update User Notifications Endpoint
@@ -20,7 +22,23 @@ import {
  */
 export const updateUserNotificationsPost = HttpApiEndpoint.post(
 	'updateUserNotifications',
-	'/update-user-notifications'
+	'/update-user-notifications',
+	{
+		payload: UpdateUserNotificationsPayload,
+		success: successResponseSchema,
+		error: Schema.Union([
+			DashboardAPIError.annotate({
+				httpApiStatus: 403,
+			}),
+			DashboardAPIError.annotate({
+				httpApiStatus: 404,
+			}),
+			DashboardAPIError.annotate({
+				httpApiStatus: 500,
+			}),
+			Unauthorized.annotate({ httpApiStatus: 401 }),
+		]),
+	}
 )
 	.annotate(Title, 'Update User Notifications')
 	.annotate(Summary, 'Update the notification settings for the logged-in user')
@@ -28,12 +46,7 @@ export const updateUserNotificationsPost = HttpApiEndpoint.post(
 		Description,
 		'Updates the notification settings for the logged-in user in the StudioCMS dashboard.\n\n> [!note]\n> This endpoint verifies User authentication using [Astro Locals Context](https://docs.astro.build/en/guides/middleware/#storing-data-in/contextlocals) and requires users to be logged into the current StudioCMS instance.'
 	)
-	.middleware(AstroLocalsMiddleware)
-	.setPayload(UpdateUserNotificationsPayload)
-	.addSuccess(successResponseSchema)
-	.addError(DashboardAPIError, { status: 403 })
-	.addError(DashboardAPIError, { status: 404 })
-	.addError(DashboardAPIError, { status: 500 });
+	.middleware(AstroLocalsMiddleware);
 
 /**
  * Update User Endpoint
@@ -44,19 +57,29 @@ export const updateUserNotificationsPost = HttpApiEndpoint.post(
  * - This endpoint requires user authentication via Astro Locals Context.
  * - Users must be logged into the current StudioCMS instance with appropriate permissions to use this endpoint.
  */
-export const usersPost = HttpApiEndpoint.post('updateUser', '/users')
+export const usersPost = HttpApiEndpoint.post('updateUser', '/users', {
+	payload: UsersPostPayload,
+	success: successResponseSchema,
+	error: Schema.Union([
+		DashboardAPIError.annotate({
+			httpApiStatus: 403,
+		}),
+		DashboardAPIError.annotate({
+			httpApiStatus: 404,
+		}),
+		DashboardAPIError.annotate({
+			httpApiStatus: 500,
+		}),
+		Unauthorized.annotate({ httpApiStatus: 401 }),
+	]),
+})
 	.annotate(Title, 'Update User')
 	.annotate(Summary, 'Update the user information for a specific user')
 	.annotate(
 		Description,
 		'Updates the user information for a specific user in the StudioCMS dashboard.\n\n> [!note]\n> This endpoint verifies User authentication using [Astro Locals Context](https://docs.astro.build/en/guides/middleware/#storing-data-in/contextlocals) and requires users to be logged into the current StudioCMS instance.'
 	)
-	.middleware(AstroLocalsMiddleware)
-	.setPayload(UsersPostPayload)
-	.addSuccess(successResponseSchema)
-	.addError(DashboardAPIError, { status: 403 })
-	.addError(DashboardAPIError, { status: 404 })
-	.addError(DashboardAPIError, { status: 500 });
+	.middleware(AstroLocalsMiddleware);
 
 /**
  * Delete User Endpoint
@@ -67,17 +90,29 @@ export const usersPost = HttpApiEndpoint.post('updateUser', '/users')
  * - This endpoint requires user authentication via Astro Locals Context.
  * - Users must be logged into the current StudioCMS instance with appropriate permissions to use this endpoint.
  */
-export const usersDelete = HttpApiEndpoint.del('deleteUser', '/users')
+export const usersDelete = HttpApiEndpoint.delete('deleteUser', '/users', {
+	payload: UsersDeletePayload,
+	success: successResponseSchema,
+	error: Schema.Union([
+		DashboardAPIError.annotate({
+			httpApiStatus: 400,
+		}),
+		DashboardAPIError.annotate({
+			httpApiStatus: 403,
+		}),
+		DashboardAPIError.annotate({
+			httpApiStatus: 404,
+		}),
+		DashboardAPIError.annotate({
+			httpApiStatus: 500,
+		}),
+		Unauthorized.annotate({ httpApiStatus: 401 }),
+	]),
+})
 	.annotate(Title, 'Delete User')
 	.annotate(Summary, 'Delete a specific user from the StudioCMS dashboard')
 	.annotate(
 		Description,
 		'Deletes a specific user from the StudioCMS dashboard.\n\n> [!note]\n> This endpoint verifies User authentication using [Astro Locals Context](https://docs.astro.build/en/guides/middleware/#storing-data-in/contextlocals) and requires users to be logged into the current StudioCMS instance.'
 	)
-	.middleware(AstroLocalsMiddleware)
-	.setPayload(UsersDeletePayload)
-	.addSuccess(successResponseSchema)
-	.addError(DashboardAPIError, { status: 400 })
-	.addError(DashboardAPIError, { status: 403 })
-	.addError(DashboardAPIError, { status: 404 })
-	.addError(DashboardAPIError, { status: 500 });
+	.middleware(AstroLocalsMiddleware);

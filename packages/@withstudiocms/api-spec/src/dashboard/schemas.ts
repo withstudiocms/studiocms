@@ -1,11 +1,11 @@
+import { Schema, Struct } from 'effect';
+import { StudioCMSDynamicSiteConfigData } from '../rest-api/schemas.js';
 import {
 	StudioCMSPageData,
 	StudioCMSPageDataCategories,
 	StudioCMSPageDataTags,
 	StudioCMSUsersTable,
-} from '@withstudiocms/sdk/tables';
-import * as Schema from 'effect/Schema';
-import { StudioCMSDynamicSiteConfigData } from '../rest-api/schemas.js';
+} from '../tables';
 
 /**
  * Standard error response schema for the StudioCMS Dashboard API.
@@ -17,7 +17,7 @@ import { StudioCMSDynamicSiteConfigData } from '../rest-api/schemas.js';
  */
 export const errorResponseSchema = Schema.Struct({
 	error: Schema.String,
-}).annotations({
+}).annotate({
 	title: 'Error Response',
 	description: 'Standard error response schema for the StudioCMS Dashboard API.',
 });
@@ -32,7 +32,7 @@ export const errorResponseSchema = Schema.Struct({
  */
 export const successResponseSchema = Schema.Struct({
 	message: Schema.String,
-}).annotations({
+}).annotate({
 	title: 'Success Response',
 	description: 'Standard success response schema for the StudioCMS Dashboard API.',
 });
@@ -74,10 +74,12 @@ export const PartialStudioCMSPageData = Schema.Struct({
  * @remarks
  * This schema is used as the request payload when creating a new content page.
  */
-export const CreatePagePayload = Schema.partial(StudioCMSPageData.Select.omit('id')).annotations({
-	title: 'Create Page Payload',
-	description: 'Payload schema for creating a new content page in the StudioCMS Dashboard API.',
-});
+export const CreatePagePayload = StudioCMSPageData.Select.mapFields(Struct.omit(['id']))
+	.mapFields(Struct.map(Schema.optional))
+	.annotate({
+		title: 'Create Page Payload',
+		description: 'Payload schema for creating a new content page in the StudioCMS Dashboard API.',
+	});
 
 /**
  * Schema representing a single entry in FormData, which can be either a string or a File.
@@ -102,10 +104,7 @@ export const UpdatePagePayload = Schema.Struct({
 	...PartialStudioCMSPageData.fields,
 	contentId: Schema.String,
 	content: Schema.String,
-	pluginFields: Schema.Record({
-		key: Schema.String,
-		value: Schema.NullOr(FormDataEntry),
-	}).annotations({
+	pluginFields: Schema.Record(Schema.String, Schema.NullOr(FormDataEntry)).annotate({
 		title: 'Plugin Fields',
 		description:
 			'A record of plugin-specific fields for the content page, where each key is a string and the value can be a string or a File.',
@@ -114,7 +113,7 @@ export const UpdatePagePayload = Schema.Struct({
 		},
 	}),
 	augments: Schema.optional(Schema.Array(Schema.String)),
-}).annotations({
+}).annotate({
 	title: 'Update Page Payload',
 	description:
 		'Payload schema for updating an existing content page in the StudioCMS Dashboard API.',
@@ -129,7 +128,7 @@ export const UpdatePagePayload = Schema.Struct({
 export const DeletePagePayload = Schema.Struct({
 	id: Schema.String,
 	slug: Schema.optional(Schema.String),
-}).annotations({
+}).annotate({
 	title: 'Delete Page Payload',
 	description:
 		'Payload schema for deleting an existing content page in the StudioCMS Dashboard API.',
@@ -144,7 +143,7 @@ export const DeletePagePayload = Schema.Struct({
 export const CreateFolderPayload = Schema.Struct({
 	folderName: Schema.String,
 	parentFolder: Schema.NullOr(Schema.String),
-}).annotations({
+}).annotate({
 	title: 'Create Folder Payload',
 	description: 'Payload schema for creating a new folder in the StudioCMS Dashboard API.',
 });
@@ -157,7 +156,7 @@ export const CreateFolderPayload = Schema.Struct({
  */
 export const DeleteFolderPayload = Schema.Struct({
 	id: Schema.String,
-}).annotations({
+}).annotate({
 	title: 'Delete Folder Payload',
 	description: 'Payload schema for deleting an existing folder in the StudioCMS Dashboard API.',
 });
@@ -172,7 +171,7 @@ export const DeleteFolderPayload = Schema.Struct({
 export const UpdateFolderPayload = Schema.Struct({
 	...CreateFolderPayload.fields,
 	...DeleteFolderPayload.fields,
-}).annotations({
+}).annotate({
 	title: 'Update Folder Payload',
 	description: 'Payload schema for updating an existing folder in the StudioCMS Dashboard API.',
 });
@@ -185,8 +184,8 @@ export const UpdateFolderPayload = Schema.Struct({
  */
 export const contentDiffPostPayload = Schema.Struct({
 	id: Schema.String,
-	type: Schema.Literal('data', 'content', 'both'),
-}).annotations({
+	type: Schema.Literals(['data', 'content', 'both']),
+}).annotate({
 	title: 'Content Diff Post Payload',
 	description: 'Payload schema for requesting a content diff in the StudioCMS Dashboard API.',
 });
@@ -199,7 +198,7 @@ export const contentDiffPostPayload = Schema.Struct({
  */
 export const MailerTestEmailPayload = Schema.Struct({
 	test_email: Schema.String,
-}).annotations({
+}).annotate({
 	title: 'Mailer Test Email Payload',
 	description:
 		'Payload schema for sending a test email to verify the mailer service is functioning correctly in the StudioCMS Dashboard API.',
@@ -221,7 +220,7 @@ export const MailerSmtpConfigPayload = Schema.Struct({
 	tls_rejectUnauthorized: Schema.NullOr(Schema.Boolean),
 	tls_servername: Schema.NullOr(Schema.String),
 	default_sender: Schema.String,
-}).annotations({
+}).annotate({
 	title: 'Mailer SMTP Configuration Payload',
 	description:
 		'Payload schema for setting up or updating SMTP configuration in the StudioCMS Dashboard API.',
@@ -235,7 +234,7 @@ export const MailerSmtpConfigPayload = Schema.Struct({
  */
 export const PluginPathParamSchema = Schema.Struct({
 	plugin: Schema.String,
-}).annotations({
+}).annotate({
 	title: 'Plugin Path Parameter Schema',
 	description: 'Schema for the plugin path parameter in StudioCMS Dashboard API routes.',
 });
@@ -246,10 +245,10 @@ export const PluginPathParamSchema = Schema.Struct({
  * @remarks
  * This schema is used as the request payload when saving plugin settings.
  */
-export const PluginSettingsPayload = Schema.Record({
-	key: Schema.String,
-	value: Schema.Union(Schema.String, Schema.Number, Schema.Boolean, Schema.Null),
-}).annotations({
+export const PluginSettingsPayload = Schema.Record(
+	Schema.String,
+	Schema.Union([Schema.String, Schema.Number, Schema.Boolean, Schema.Null])
+).annotate({
 	title: 'Plugin Settings Payload',
 	description:
 		'Schema for the plugin settings payload in StudioCMS Dashboard API routes. Plugin settings are represented as key-value pairs where the value can be a string, number, boolean, or null. This flexible structure allows for various types of settings to be stored and managed for different plugins.',
@@ -263,7 +262,7 @@ export const PluginSettingsPayload = Schema.Record({
  */
 export const CreateApiTokenPayload = Schema.Struct({
 	description: Schema.String,
-}).annotations({
+}).annotate({
 	title: 'Create API Token Payload',
 	description: 'Payload schema for creating a new API token in the StudioCMS Dashboard API.',
 });
@@ -276,7 +275,7 @@ export const CreateApiTokenPayload = Schema.Struct({
  */
 export const CreateApiTokenResponse = Schema.Struct({
 	token: Schema.String,
-}).annotations({
+}).annotate({
 	title: 'Create API Token Response',
 	description: 'Response schema for creating a new API token in the StudioCMS Dashboard API.',
 });
@@ -289,7 +288,7 @@ export const CreateApiTokenResponse = Schema.Struct({
  */
 export const DeleteApiTokenPayload = Schema.Struct({
 	tokenID: Schema.String,
-}).annotations({
+}).annotate({
 	title: 'Delete API Token Payload',
 	description: 'Payload schema for deleting an existing API token in the StudioCMS Dashboard API.',
 });
@@ -300,7 +299,7 @@ export const DeleteApiTokenPayload = Schema.Struct({
 export const AdminDeleteApiTokenPayload = Schema.Struct({
 	...DeleteApiTokenPayload.fields,
 	userID: Schema.String,
-}).annotations({
+}).annotate({
 	title: 'Admin Delete API Token Payload',
 	description:
 		"Payload schema for Admin users to delete any user's API token in the StudioCMS Dashboard API. This includes the token ID of the token to be revoked and the user ID of the token owner.",
@@ -312,9 +311,9 @@ export const AdminDeleteApiTokenPayload = Schema.Struct({
  * @remarks
  * This schema is used as the request payload when updating the dynamic site configuration.
  */
-export const UpdateConfigPayload = StudioCMSDynamicSiteConfigData.omit(
-	'_config_version'
-).annotations({
+export const UpdateConfigPayload = StudioCMSDynamicSiteConfigData.mapFields(
+	Struct.omit(['_config_version'])
+).annotate({
 	title: 'Update Dynamic Site Configuration Payload',
 	description:
 		'Payload schema for updating the dynamic site configuration in the StudioCMS Dashboard API.',
@@ -328,7 +327,7 @@ export const UpdateConfigPayload = StudioCMSDynamicSiteConfigData.omit(
  */
 export const CreateResetLinkPayload = Schema.Struct({
 	userId: Schema.String,
-}).annotations({
+}).annotate({
 	title: 'Create Password Reset Link Payload',
 	description:
 		'Payload schema for creating a password reset link for a user in the StudioCMS Dashboard API.',
@@ -341,7 +340,7 @@ export const CreateResetLinkSuccessResponse = Schema.Struct({
 	id: Schema.String,
 	userId: Schema.String,
 	token: Schema.String,
-}).annotations({
+}).annotate({
 	title: 'Create Password Reset Link Success Response',
 	description:
 		'Response schema for successfully creating a password reset link for a user in the StudioCMS Dashboard API.',
@@ -354,7 +353,7 @@ export const CreateUserBaseSchema = Schema.Struct({
 	username: Schema.String,
 	email: Schema.String,
 	displayname: Schema.String,
-	rank: Schema.Literal('editor', 'admin', 'owner', 'unknown', 'visitor'),
+	rank: Schema.Literals(['editor', 'admin', 'owner', 'unknown', 'visitor']),
 	originalUrl: Schema.String,
 });
 
@@ -364,7 +363,7 @@ export const CreateUserBaseSchema = Schema.Struct({
  * @remarks
  * This schema is used as the request payload when creating a user invite.
  */
-export const CreateUserInvitePayload = CreateUserBaseSchema.annotations({
+export const CreateUserInvitePayload = CreateUserBaseSchema.annotate({
 	title: 'Create User Invite Payload',
 	description: 'Payload schema for creating a user invite in the StudioCMS Dashboard API.',
 });
@@ -378,7 +377,7 @@ export const CreateUserInvitePayload = CreateUserBaseSchema.annotations({
 export const CreateUserPayload = Schema.Struct({
 	...CreateUserBaseSchema.fields,
 	password: Schema.optional(Schema.String),
-}).annotations({
+}).annotate({
 	title: 'Create User Payload',
 	description: 'Payload schema for creating a user in the StudioCMS Dashboard API.',
 });
@@ -394,7 +393,7 @@ export const EmailNotificationSettingsPayload = Schema.Struct({
 	requireAdminVerification: Schema.optional(Schema.Boolean),
 	requireEditorVerification: Schema.optional(Schema.Boolean),
 	oAuthBypassVerification: Schema.optional(Schema.Boolean),
-}).annotations({
+}).annotate({
 	title: 'Email Notification Settings Payload',
 	description:
 		'Payload schema for updating email notification settings in the StudioCMS Dashboard API.',
@@ -408,14 +407,10 @@ export const EmailNotificationSettingsPayload = Schema.Struct({
  */
 export const BasicUserProfileUpdate = Schema.Struct({
 	mode: Schema.Literal('basic'),
-	data: StudioCMSUsersTable.Update.omit(
-		'id',
-		'password',
-		'emailVerified',
-		'createdAt',
-		'updatedAt'
+	data: StudioCMSUsersTable.Update.mapFields(
+		Struct.omit(['id', 'password', 'emailVerified', 'createdAt', 'updatedAt'])
 	),
-}).annotations({
+}).annotate({
 	title: 'Basic User Profile Update Payload',
 	description:
 		'Payload schema for updating basic user profile information in the StudioCMS Dashboard API.',
@@ -434,7 +429,7 @@ export const PasswordProfileUpdate = Schema.Struct({
 		newPassword: Schema.String,
 		confirmNewPassword: Schema.String,
 	}),
-}).annotations({
+}).annotate({
 	title: 'Password User Profile Update Payload',
 	description: 'Payload schema for updating user password in the StudioCMS Dashboard API.',
 });
@@ -447,7 +442,7 @@ export const PasswordProfileUpdate = Schema.Struct({
  */
 export const AvatarProfileUpdate = Schema.Struct({
 	mode: Schema.Literal('avatar'),
-}).annotations({
+}).annotate({
 	title: 'Avatar User Profile Update Payload',
 	description: 'Payload schema for updating user avatar in the StudioCMS Dashboard API.',
 });
@@ -459,11 +454,11 @@ export const AvatarProfileUpdate = Schema.Struct({
  * This schema is a union of the different user profile update payloads,
  * allowing for various types of profile updates.
  */
-export const UpdateUserProfilePayload = Schema.Union(
+export const UpdateUserProfilePayload = Schema.Union([
 	BasicUserProfileUpdate,
 	PasswordProfileUpdate,
-	AvatarProfileUpdate
-).annotations({
+	AvatarProfileUpdate,
+]).annotate({
 	title: 'User Profile Update Payload',
 	description: 'Payload schema for updating user profile in the StudioCMS Dashboard API.',
 });
@@ -476,7 +471,7 @@ export const UpdateUserProfilePayload = Schema.Union(
  */
 export const ResendVerifyEmailPayload = Schema.Struct({
 	userId: Schema.String,
-}).annotations({
+}).annotate({
 	title: 'Resend Verify Email Payload',
 	description:
 		'Payload schema for resending the verification email to a user in the StudioCMS Dashboard API.',
@@ -491,7 +486,7 @@ export const ResendVerifyEmailPayload = Schema.Struct({
 export const verifyEmailParams = Schema.Struct({
 	token: Schema.String,
 	userId: Schema.String,
-}).annotations({
+}).annotate({
 	title: 'Verify Email URL Parameters',
 	description: 'URL parameters schema for verifying user email in the StudioCMS Dashboard API.',
 });
@@ -508,7 +503,7 @@ export const ResetPasswordPayload = Schema.Struct({
 	userid: Schema.String,
 	password: Schema.String,
 	confirm_password: Schema.String,
-}).annotations({
+}).annotate({
 	title: 'Reset Password Payload',
 	description: 'Payload schema for resetting a user password in the StudioCMS Dashboard API.',
 });
@@ -520,9 +515,9 @@ export const SearchListItem = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	slug: Schema.optional(Schema.String),
-	type: Schema.Literal('folder', 'page'),
+	type: Schema.Literals(['folder', 'page']),
 	isDraft: Schema.optional(Schema.NullOr(Schema.Boolean)),
-}).annotations({
+}).annotate({
 	title: 'Search List Item',
 	description:
 		'Schema representing a single item in the search results list, which can be either a folder or a page.',
@@ -535,7 +530,7 @@ export const SearchListItem = Schema.Struct({
  * This schema defines the structure of the response returned by the search list endpoint,
  * which is an array of search list items.
  */
-export const SearchListResponse = Schema.Array(SearchListItem).annotations({
+export const SearchListResponse = Schema.Array(SearchListItem).annotate({
 	title: 'Search List Response',
 	description:
 		'Response schema for the search list endpoint, returning an array of search list items.',
@@ -545,7 +540,7 @@ export const SearchListResponse = Schema.Array(SearchListItem).annotations({
  * Payload schema for creating or editing taxonomy entries (tags or categories) in the StudioCMS Dashboard API.
  */
 const modeSelectorSchema = Schema.Struct({
-	mode: Schema.Literal('create', 'edit'),
+	mode: Schema.Literals(['create', 'edit']),
 });
 
 /**
@@ -555,7 +550,7 @@ const TaxonomyTagData = Schema.Struct({
 	...modeSelectorSchema.fields,
 	...StudioCMSPageDataTags.Select.fields,
 	type: Schema.Literal('tags'),
-}).annotations({
+}).annotate({
 	title: 'Taxonomy Tag Data',
 	description:
 		'Schema representing taxonomy tag data for creating or editing tags in the StudioCMS Dashboard API.',
@@ -568,7 +563,7 @@ const TaxonomyCategoryData = Schema.Struct({
 	...modeSelectorSchema.fields,
 	...StudioCMSPageDataCategories.Select.fields,
 	type: Schema.Literal('categories'),
-}).annotations({
+}).annotate({
 	title: 'Taxonomy Category Data',
 	description:
 		'Schema representing taxonomy category data for creating or editing categories in the StudioCMS Dashboard API.',
@@ -577,7 +572,7 @@ const TaxonomyCategoryData = Schema.Struct({
 /**
  * Payload schema for creating or editing taxonomy entries (tags or categories) in the StudioCMS Dashboard API.
  */
-export const TaxonomyPostPayload = Schema.Union(TaxonomyTagData, TaxonomyCategoryData).annotations({
+export const TaxonomyPostPayload = Schema.Union([TaxonomyTagData, TaxonomyCategoryData]).annotate({
 	title: 'Taxonomy Post Payload',
 	description:
 		'Payload schema for creating or editing taxonomy entries (tags or categories) in the StudioCMS Dashboard API.',
@@ -587,47 +582,46 @@ export const TaxonomyPostPayload = Schema.Union(TaxonomyTagData, TaxonomyCategor
  * Payload schema for deleting taxonomy entries (tags or categories) in the StudioCMS Dashboard API.
  */
 export const TaxonomyDeletePayload = Schema.Struct({
-	type: Schema.Literal('tags', 'categories'),
+	type: Schema.Literals(['tags', 'categories']),
 	id: Schema.Number,
-}).annotations({
+}).annotate({
 	title: 'Taxonomy Delete Payload',
 	description:
 		'Payload schema for deleting taxonomy entries (tags or categories) in the StudioCMS Dashboard API.',
 });
 
 /**
- * Fields schema for a taxonomy node in the StudioCMS Dashboard API.
+ * Interface representing a taxonomy node, which can be a tag or category, including its hierarchical structure.
  */
-export const taxonomyNodeFields = {
-	id: Schema.Number,
-	name: Schema.String,
-	slug: Schema.String,
-	description: Schema.String,
-	meta: Schema.Record({ key: Schema.String, value: Schema.Unknown }),
-	parent: Schema.NullishOr(Schema.Number),
-	type: Schema.Literal('tag', 'category'),
-};
-
-/**
- * Schema representing a taxonomy node, which can be a tag or category, including its hierarchical structure.
- */
-export interface TaxonomyNode extends Schema.Struct.Type<typeof taxonomyNodeFields> {
-	readonly children: ReadonlyArray<TaxonomyNode>;
+export interface TaxonomyNode {
+	id: number;
+	name: string;
+	slug: string;
+	description: string;
+	meta: Record<string, unknown>;
+	parent: number | null | undefined;
+	type: 'tag' | 'category';
+	children: TaxonomyNode[];
 }
 
+// This was previously a Schema.Struct, but Recursive schemas with Effect's schema are weird when it comes to Effect's Http-Api Endpoints
 /**
- * Schema representing a taxonomy node, which can be a tag or category, including its hierarchical structure.
+ * Schema declaration for a taxonomy node, which can be a tag or category, including its hierarchical structure.
  */
-export const TaxonomyNode = Schema.Struct({
-	...taxonomyNodeFields,
-	children: Schema.Array(
-		Schema.suspend((): Schema.Schema<TaxonomyNode> => TaxonomyNode).annotations({
-			title: 'Children Taxonomy Nodes',
-			description: 'An array of child taxonomy nodes (tags or categories).',
-			identifier: 'ChildrenTaxonomyNodes',
-		})
-	),
-}).annotations({
+export const TaxonomyNode = Schema.declare((input: unknown): input is TaxonomyNode => {
+	return (
+		typeof input === 'object' &&
+		input !== null &&
+		'id' in input &&
+		'name' in input &&
+		'slug' in input &&
+		'description' in input &&
+		'meta' in input &&
+		'parent' in input &&
+		'type' in input &&
+		'children' in input
+	);
+}).annotate({
 	title: 'Taxonomy Node',
 	description:
 		'Schema representing a taxonomy node, which can be a tag or category, including its hierarchical structure.',
@@ -636,7 +630,7 @@ export const TaxonomyNode = Schema.Struct({
 /**
  * Response schema for searching taxonomy entries (tags or categories) in the StudioCMS Dashboard API.
  */
-export const TaxonomySearchResponse = Schema.Array(TaxonomyNode).annotations({
+export const TaxonomySearchResponse = Schema.Array(TaxonomyNode).annotate({
 	title: 'Taxonomy Search Response',
 	description:
 		'Response schema for searching taxonomy entries (tags or categories) in the StudioCMS Dashboard API.',
@@ -648,7 +642,7 @@ export const TaxonomySearchResponse = Schema.Array(TaxonomyNode).annotations({
 export const UpdateUserNotificationsPayload = Schema.Struct({
 	id: Schema.String,
 	notifications: Schema.String,
-}).annotations({
+}).annotate({
 	title: 'Update User Notifications Payload',
 	description:
 		'Payload schema for updating user notification settings in the StudioCMS Dashboard API.',
@@ -659,9 +653,9 @@ export const UpdateUserNotificationsPayload = Schema.Struct({
  */
 export const UsersPostPayload = Schema.Struct({
 	id: Schema.String,
-	rank: Schema.Literal('editor', 'admin', 'owner', 'unknown', 'visitor'),
+	rank: Schema.Literals(['editor', 'admin', 'owner', 'unknown', 'visitor']),
 	emailVerified: Schema.Boolean,
-}).annotations({
+}).annotate({
 	title: 'Users Post Payload',
 	description: 'Payload schema for updating user information in the StudioCMS Dashboard API.',
 });
@@ -673,7 +667,7 @@ export const UsersDeletePayload = Schema.Struct({
 	userId: Schema.String,
 	username: Schema.String,
 	usernameConfirm: Schema.String,
-}).annotations({
+}).annotate({
 	title: 'Delete User Payload',
 	description: 'Payload schema for deleting a user in the StudioCMS Dashboard API.',
 });
@@ -683,7 +677,7 @@ export const UsersDeletePayload = Schema.Struct({
  */
 export const verifySessionPayload = Schema.Struct({
 	originPathname: Schema.String,
-}).annotations({
+}).annotate({
 	title: 'Verify Session Payload',
 	description: 'Payload schema for verifying user session in the StudioCMS Dashboard API.',
 });
@@ -702,14 +696,14 @@ export const verifySessionResponse = Schema.Struct({
 			username: Schema.String,
 		})
 	),
-	permissionLevel: Schema.Literal('owner', 'admin', 'editor', 'visitor', 'unknown'),
+	permissionLevel: Schema.Literals(['owner', 'admin', 'editor', 'visitor', 'unknown']),
 	routes: Schema.Struct({
 		logout: Schema.String,
 		userProfile: Schema.String,
 		contentManagement: Schema.String,
 		dashboardIndex: Schema.String,
 	}),
-}).annotations({
+}).annotate({
 	title: 'Verify Session Response',
 	description: 'Response schema for verifying user session in the StudioCMS Dashboard API.',
 });
