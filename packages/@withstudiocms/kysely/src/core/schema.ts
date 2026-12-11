@@ -1,14 +1,16 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: it's okay */
-
+import { Record, Schema, SchemaGetter } from 'effect';
 import { hasProperty } from 'effect/Predicate';
-import * as Record from 'effect/Record';
-import * as Schema from 'effect/Schema';
 import type * as kysely from 'kysely';
 
 /**
  * Unique identifier for ColumnTypes marker.
  */
 export const ColumnTypesId = Symbol.for('@withstudiocms/kysely/ColumnTypesId');
+
+/**
+ * Unique identifier for OptionalColumnTypes marker.
+ */
 export const OptionalColumnTypesId = Symbol.for('@withstudiocms/kysely/OptionalColumnTypesId');
 
 /**
@@ -19,6 +21,14 @@ export const OptionalColumnTypesId = Symbol.for('@withstudiocms/kysely/OptionalC
  * type-checking and branding purposes within the library.
  */
 export type ColumnTypesId = typeof ColumnTypesId;
+
+/**
+ * Unique identifier type for OptionalColumnTypes marker.
+ *
+ * This type alias represents the type of the OptionalColumnTypesId symbol used
+ * to brand objects as OptionalColumnTypes. It is primarily used for internal
+ * type-checking and branding purposes within the library.
+ */
 export type OptionalColumnTypesId = typeof OptionalColumnTypesId;
 
 /**
@@ -52,9 +62,9 @@ export type OptionalColumnTypesId = typeof OptionalColumnTypesId;
  *
  */
 export interface ColumnTypes<
-	Select extends Schema.Schema.All,
-	Insert extends Schema.Schema.All,
-	Update extends Schema.Schema.All,
+	Select extends Schema.Constraint,
+	Insert extends Schema.Constraint,
+	Update extends Schema.Constraint,
 > {
 	readonly [ColumnTypesId]: ColumnTypesId;
 	readonly Select: Select;
@@ -69,9 +79,9 @@ export interface ColumnTypes<
  * that are optional in the database schema.
  */
 export interface OptionalColumnTypes<
-	Select extends Schema.Schema.All,
-	Insert extends Schema.Schema.All,
-	Update extends Schema.Schema.All,
+	Select extends Schema.Constraint,
+	Insert extends Schema.Constraint,
+	Update extends Schema.Constraint,
 > {
 	readonly [OptionalColumnTypesId]: OptionalColumnTypesId;
 	readonly Select: Select;
@@ -79,17 +89,22 @@ export interface OptionalColumnTypes<
 	Update: Schema.optional<Update>;
 }
 
+/**
+ * Determines whether a set of column types should be treated as optional based on the presence of Schema.optional.
+ * If both Insert and Update are optional, it returns OptionalColumnTypes.
+ * Otherwise, it returns ColumnTypes.
+ */
 export type PossiblyOptionalColumnTypes<
-	Select extends Schema.Schema.All,
-	Insert extends Schema.Schema.All | Schema.optional<Schema.Schema.All>,
-	Update extends Schema.Schema.All | Schema.optional<Schema.Schema.All>,
+	Select extends Schema.Constraint,
+	Insert extends Schema.Constraint | Schema.optional<Schema.Constraint>,
+	Update extends Schema.Constraint | Schema.optional<Schema.Constraint>,
 > =
 	Insert extends Schema.optional<infer InsertType>
 		? Update extends Schema.optional<infer UpdateType>
 			? OptionalColumnTypes<Select, InsertType, UpdateType>
 			: never
-		: Insert extends Schema.Schema.All
-			? Update extends Schema.Schema.All
+		: Insert extends Schema.Constraint
+			? Update extends Schema.Constraint
 				? ColumnTypes<Select, Insert, Update>
 				: never
 			: never;
@@ -135,41 +150,28 @@ export type PossiblyOptionalColumnTypes<
  * ```
  */
 export const ColumnType = <
-	Select extends Schema.Schema.All,
-	Insert extends Schema.Schema.All,
-	Update extends Schema.Schema.All,
+	Select extends Schema.Constraint,
+	Insert extends Schema.Constraint,
+	Update extends Schema.Constraint,
 >(
 	Select: Select,
 	Insert: Insert,
 	Update: Update
-): Schema.Schema<
+): Schema.Codec<
 	kysely.ColumnType<
 		Schema.Schema.Type<Select>,
 		Schema.Schema.Type<Insert>,
 		Schema.Schema.Type<Update>
 	>,
-	kysely.ColumnType<
-		Schema.Schema.Encoded<Select>,
-		Schema.Schema.Encoded<Insert>,
-		Schema.Schema.Encoded<Update>
-	>,
-	Schema.Schema.Context<Select | Insert | Update>
+	kysely.ColumnType<Select['Encoded'], Insert['Encoded'], Update['Encoded']>
 > &
 	ColumnTypes<Select, Insert, Update> => {
-	return Object.assign(
-		Schema.make<any, any, never>(Schema.Never.ast).annotations({
-			/* v8 ignore start */
-			message: () =>
-				'ColumnType Schema is not intended to be used directly. Utilize ColumnType.[select|insert|update]',
-			/* v8 ignore stop */
-		}),
-		{
-			[ColumnTypesId]: ColumnTypesId,
-			Select,
-			Insert,
-			Update,
-		} as const
-	);
+	return Object.assign(Schema.make<any>(Schema.Never.ast), {
+		[ColumnTypesId]: ColumnTypesId,
+		Select,
+		Insert,
+		Update,
+	} as const);
 };
 
 /**
@@ -185,41 +187,32 @@ export const ColumnType = <
  * @returns A new schema representing the optional column.
  */
 export const OptionalColumnType = <
-	Select extends Schema.Schema.All,
-	Insert extends Schema.Schema.All,
-	Update extends Schema.Schema.All,
+	Select extends Schema.Constraint,
+	Insert extends Schema.Constraint,
+	Update extends Schema.Constraint,
 >(
 	Select: Select,
 	Insert: Insert,
 	Update: Update
-): Schema.Schema<
+): Schema.Codec<
 	kysely.ColumnType<
 		Schema.Schema.Type<Select>,
 		Schema.Schema.Type<Schema.optional<Insert>>,
 		Schema.Schema.Type<Schema.optional<Update>>
 	>,
 	kysely.ColumnType<
-		Schema.Schema.Encoded<Select>,
-		Schema.Schema.Encoded<Schema.optional<Insert>>,
-		Schema.Schema.Encoded<Schema.optional<Update>>
-	>,
-	Schema.Schema.Context<Select | Schema.optional<Insert> | Schema.optional<Update>>
+		Select['Encoded'],
+		Schema.optional<Insert>['Encoded'],
+		Schema.optional<Update>['Encoded']
+	>
 > &
 	OptionalColumnTypes<Select, Insert, Update> => {
-	return Object.assign(
-		Schema.make<any, any, never>(Schema.Never.ast).annotations({
-			/* v8 ignore start */
-			message: () =>
-				'OptionalColumnType Schema is not intended to be used directly. Utilize ColumnType.[select|insert|update]',
-			/* v8 ignore stop */
-		}),
-		{
-			[OptionalColumnTypesId]: OptionalColumnTypesId,
-			Select,
-			Insert: Schema.optional(Insert),
-			Update: Schema.optional(Update),
-		} as const
-	);
+	return Object.assign(Schema.make<any>(Schema.Never.ast), {
+		[OptionalColumnTypesId]: OptionalColumnTypesId,
+		Select,
+		Insert: Schema.optional(Insert),
+		Update: Schema.optional(Update),
+	} as const);
 };
 
 /* v8 ignore start */
@@ -254,7 +247,6 @@ export const isColumnTypes = (value: unknown): value is ColumnTypes<any, any, an
  *
  * @template A - the original select (read) type mapping for the schema
  * @template I - the original insert (write) type mapping for the schema
- * @template R - the runtime column types mapping for the schema
  *
  * @param schema - the schema to convert; its select/insert types will be
  *                 wrapped with `kysely.Generated`
@@ -267,31 +259,30 @@ export const isColumnTypes = (value: unknown): value is ColumnTypes<any, any, an
  * Use this helper when you want the type system to reflect that a column's
  * value is produced by the database rather than supplied by the application.
  */
-export const Generated = <A, I, R>(
-	schema: Schema.Schema<A, I, R>
-): Schema.Schema<kysely.Generated<A>, kysely.Generated<I>, R> &
+export const Generated = <A, I>(
+	schema: Schema.Codec<A, I>
+): Schema.Codec<
+	kysely.Generated<A>,
+	kysely.ColumnType<I, Schema.UndefinedOr<typeof schema>['Encoded'], I>
+> &
 	ColumnTypes<typeof schema, Schema.UndefinedOr<typeof schema>, typeof schema> =>
 	ColumnType(schema, Schema.UndefinedOr(schema), schema);
 
 /**
  * Mark a schema's columns as "generated always" (i.e. produced by the database).
  *
- * Transforms the provided schema so that both the "A" and "I" generic projections are
- * wrapped with kysely.GeneratedAlways, indicating those fields are generated by the
- * database and should be treated as read-only from the client perspective. The runtime
- * projection R is left unchanged.
+ * Transforms the provided schema into a generated-always column, using its decoded
+ * and encoded select types and preventing insert and update values.
  *
  * The returned type is also intersected with ColumnTypes<typeof schema, typeof Schema.Never, typeof Schema.Never>,
  * which effectively prevents supplying values for these columns during insert/update operations.
  *
  * @typeParam A - original schema's "A" type parameter (select/read projection).
  * @typeParam I - original schema's "I" type parameter (insert/input projection).
- * @typeParam R - original schema's runtime/raw type parameter.
  *
  * @param schema - The source schema to convert into a generated-always schema.
  *
- * @returns A new Schema.Schema whose A and I projections are wrapped with kysely.GeneratedAlways,
- *          and whose column types for insert/update are set to Schema.Never (read-only/generated).
+ * @returns A codec with generated-always column types and Schema.Never for insert/update.
  *
  * @remarks
  * Implementation note: this is implemented via ColumnType(schema, Schema.Never, Schema.Never).
@@ -300,16 +291,19 @@ export const Generated = <A, I, R>(
  * // Given a schema `userSchema`, produce a version where columns are treated as DB-generated:
  * // const generatedUser = GeneratedAlways(userSchema);
  */
-export const GeneratedAlways = <A, I, R>(
-	schema: Schema.Schema<A, I, R>
-): Schema.Schema<kysely.GeneratedAlways<A>, kysely.GeneratedAlways<I>, R> &
+export const GeneratedAlways = <A, I>(
+	schema: Schema.Codec<A, I>
+): Schema.Codec<
+	kysely.GeneratedAlways<A>,
+	kysely.ColumnType<I, (typeof Schema.Never)['Encoded'], (typeof Schema.Never)['Encoded']>
+> &
 	ColumnTypes<typeof schema, typeof Schema.Never, typeof Schema.Never> =>
 	ColumnType(schema, Schema.Never, Schema.Never);
 
 /* v8 ignore start */
 /**
  * Create a JSON column schema that preserves distinct compile-time types for
- * select (read), encoded, context, insert and update operations.
+ * select (read), encoded, insert, and update operations.
  *
  * This is a thin wrapper around `ColumnType(select, insert, update)` that
  * composes a Kysely `JSONColumnType` from the provided `select` schema and the
@@ -318,70 +312,30 @@ export const GeneratedAlways = <A, I, R>(
  * The produced schema:
  * - Uses `kysely.JSONColumnType` to represent the runtime/DB JSON column type,
  *   with the concrete TypeScript types derived from the supplied schemas.
- * - Exposes additional helper column type members via `ColumnTypes<typeof select, Insert, Update>`.
+ * - Exposes additional helper column type members via `ColumnTypes<typeof Select, Insert, Update>`.
  *
- * @template SelectType
- *   The type of the select (runtime) value described by the `select` schema.
- *   Typically an object or `null`.
- * @template SelectEncoded
- *   The encoded form (how the value is represented when serialized) of the
- *   `select` schema.
- * @template SelectContext
- *   Additional context used by the `select` schema (if any).
- * @template Insert
- *   Schema describing the allowed type for insert operations. Defaults to
- *   `Schema.String` when not provided.
- * @template Update
- *   Schema describing the allowed type for update operations. Defaults to
- *   `Schema.String` when not provided.
+ * @param Select - Schema describing the JSON payload for reads (select).
+ * @param Insert - Optional schema for insert operations. Defaults to `Schema.String.DecodingServices`.
+ * @param Update - Optional schema for update operations. Defaults to `Schema.String.DecodingServices`.
  *
- * @param select
- *   A Schema describing the JSON payload for reads (select). Its `Type`,
- *   `Encoded` and `Context` utilities are used to derive the resulting
- *   `kysely.JSONColumnType`.
- * @param insert
- *   Optional schema for insert operations. If omitted the schema defaults to
- *   `Schema.String`. This schema's `Type` and `Encoded` are incorporated into
- *   the resulting JSON column type for inserts.
- * @param update
- *   Optional schema for update operations. If omitted the schema defaults to
- *   `Schema.String`. This schema's `Type` and `Encoded` are incorporated into
- *   the resulting JSON column type for updates.
- *
- * @returns
- *   A composed `Schema.Schema` representing a Kysely JSON column type:
- *   - The select/read type is `kysely.JSONColumnType<Schema.Schema.Type<typeof select>, Schema.Schema.Type<Insert>, Schema.Schema.Type<Update>>`.
- *   - The encoded type is `kysely.JSONColumnType<Schema.Schema.Encoded<typeof select>, Schema.Schema.Encoded<Insert>, Schema.Schema.Encoded<Update>>`.
- *   - The schema context is `Schema.Schema.Context<typeof select | Insert | Update>`.
- *   The returned value also includes `ColumnTypes<typeof select, Insert, Update>` helpers.
- *
- * @remarks
- *   Use this helper when you need a JSON column whose TypeScript statics for
- *   select/insert/update differ (for example: read types are richer, while
- *   insert/update types accept partial or different shapes).
+ * @returns A composed `Schema.Codec` representing a Kysely JSON column type.
  */
 export const JsonColumnType = <
 	SelectType extends object | null,
 	SelectEncoded extends object | null,
-	SelectContext,
-	Insert extends Schema.Schema<string, string, any> = Schema.Schema<string, string, never>,
-	Update extends Schema.Schema<string, string, any> = Schema.Schema<string, string, never>,
+	Insert extends Schema.Codec<string, string> = Schema.Codec<string, string>,
+	Update extends Schema.Codec<string, string> = Schema.Codec<string, string>,
 >(
-	Select: Schema.Schema<SelectType, SelectEncoded, SelectContext>,
-	Insert: Insert = Schema.String as any,
-	Update: Update = Schema.String as any
-): Schema.Schema<
+	Select: Schema.Codec<SelectType, SelectEncoded>,
+	Insert: Insert = Schema.String.DecodingServices,
+	Update: Update = Schema.String.DecodingServices
+): Schema.Codec<
 	kysely.JSONColumnType<
 		Schema.Schema.Type<typeof Select>,
 		Schema.Schema.Type<Insert>,
 		Schema.Schema.Type<Update>
 	>,
-	kysely.JSONColumnType<
-		Schema.Schema.Encoded<typeof Select>,
-		Schema.Schema.Encoded<Insert>,
-		Schema.Schema.Encoded<Update>
-	>,
-	Schema.Schema.Context<typeof Select | Insert | Update>
+	kysely.JSONColumnType<SelectEncoded, Insert['Encoded'], Update['Encoded']>
 > &
 	ColumnTypes<typeof Select, Insert, Update> => ColumnType(Select, Insert, Update);
 /* v8 ignore stop */
@@ -421,34 +375,34 @@ type GetUpdateType<T> =
 /**
  * Helper type function to extract the select encoded shapes from column types.
  */
-type GetSelectEncoded<T> =
+type GetSelectEncoded<T extends Schema.Constraint> =
 	T extends ColumnTypes<infer Select, any, any>
-		? Schema.Schema.Encoded<Select>
+		? Select['Encoded']
 		: T extends OptionalColumnTypes<infer OSelect, any, any>
-			? Schema.Schema.Encoded<OSelect>
-			: Schema.Schema.Encoded<T>;
+			? OSelect['Encoded']
+			: T['Encoded'];
 
 /**
  * Helper type function to extract the insert encoded shapes from column types.
  * Preserves optional wrappers from OptionalColumnTypes.
  */
-type GetInsertEncoded<T> =
+type GetInsertEncoded<T extends Schema.Constraint> =
 	T extends ColumnTypes<any, infer Insert, any>
-		? Schema.Schema.Encoded<Insert>
+		? Insert['Encoded']
 		: T extends OptionalColumnTypes<any, infer OInsert, any>
-			? Schema.Schema.Encoded<Schema.optional<OInsert>>
-			: Schema.Schema.Encoded<T>;
+			? Schema.optional<OInsert>['Encoded']
+			: T['Encoded'];
 
 /**
  * Helper type function to extract the update encoded shapes from column types.
  * Preserves optional wrappers from OptionalColumnTypes.
  */
-type GetUpdateEncoded<T> =
+type GetUpdateEncoded<T extends Schema.Constraint> =
 	T extends ColumnTypes<any, any, infer Update>
-		? Schema.Schema.Encoded<Update>
+		? Update['Encoded']
 		: T extends OptionalColumnTypes<any, any, infer OUpdate>
-			? Schema.Schema.Encoded<Schema.optional<OUpdate>>
-			: Schema.Schema.Encoded<T>;
+			? Schema.optional<OUpdate>['Encoded']
+			: T['Encoded'];
 
 /**
  * Represents a strongly-typed database table definition.
@@ -506,49 +460,19 @@ export interface Table<Columns extends Schema.Struct.Fields>
 	extends Schema.Struct<Columns>,
 		PossiblyOptionalColumnTypes<
 			Schema.Struct<{
-				readonly [K in keyof Columns]: Columns[K] extends Schema.optional<Schema.Schema.All>
-					? Schema.optional<
-							Schema.Schema<
-								GetSelectType<Columns[K]>,
-								GetSelectEncoded<Columns[K]>,
-								Schema.Schema.Context<Columns[K]>
-							>
-						>
-					: Schema.Schema<
-							GetSelectType<Columns[K]>,
-							GetSelectEncoded<Columns[K]>,
-							Schema.Schema.Context<Columns[K]>
-						>;
+				readonly [K in keyof Columns]: Columns[K] extends Schema.optional<Schema.Constraint>
+					? Schema.optional<Schema.Codec<GetSelectType<Columns[K]>, GetSelectEncoded<Columns[K]>>>
+					: Schema.Codec<GetSelectType<Columns[K]>, GetSelectEncoded<Columns[K]>>;
 			}>,
 			Schema.Struct<{
-				readonly [K in keyof Columns]: Columns[K] extends Schema.optional<Schema.Schema.All>
-					? Schema.optional<
-							Schema.Schema<
-								GetInsertType<Columns[K]>,
-								GetInsertEncoded<Columns[K]>,
-								Schema.Schema.Context<Columns[K]>
-							>
-						>
-					: Schema.Schema<
-							GetInsertType<Columns[K]>,
-							GetInsertEncoded<Columns[K]>,
-							Schema.Schema.Context<Columns[K]>
-						>;
+				readonly [K in keyof Columns]: Columns[K] extends Schema.optional<Schema.Constraint>
+					? Schema.optional<Schema.Codec<GetInsertType<Columns[K]>, GetInsertEncoded<Columns[K]>>>
+					: Schema.Codec<GetInsertType<Columns[K]>, GetInsertEncoded<Columns[K]>>;
 			}>,
 			Schema.Struct<{
-				readonly [K in keyof Columns]: Columns[K] extends Schema.optional<Schema.Schema.All>
-					? Schema.optional<
-							Schema.Schema<
-								GetUpdateType<Columns[K]>,
-								GetUpdateEncoded<Columns[K]>,
-								Schema.Schema.Context<Columns[K]>
-							>
-						>
-					: Schema.Schema<
-							GetUpdateType<Columns[K]>,
-							GetUpdateEncoded<Columns[K]>,
-							Schema.Schema.Context<Columns[K]>
-						>;
+				readonly [K in keyof Columns]: Columns[K] extends Schema.optional<Schema.Constraint>
+					? Schema.optional<Schema.Codec<GetUpdateType<Columns[K]>, GetUpdateEncoded<Columns[K]>>>
+					: Schema.Codec<GetUpdateType<Columns[K]>, GetUpdateEncoded<Columns[K]>>;
 			}>
 		> {}
 
@@ -618,8 +542,9 @@ export const Table = <Columns extends Schema.Struct.Fields>(columns: Columns): T
  * });
  * ```
  */
-export const Database = <Tables extends Record<string, Table<any>>>(tables: Tables) =>
-	Schema.Struct(tables);
+export const Database = <Tables extends Record<string, Table<any>>>(
+	tables: Tables
+): Schema.Struct<Tables> => Schema.Struct(tables);
 
 /**
  * Encode a database schema to its encoded representation.
@@ -644,43 +569,48 @@ export const Database = <Tables extends Record<string, Table<any>>>(tables: Tabl
  * const encodedSchema = encodeDatabase(dbSchema);
  * ```
  */
-export const encodeDatabase = <T extends Schema.Schema.All>(schema: T): T['Encoded'] =>
+export const encodeDatabase = <T extends Schema.Constraint>(schema: T): T['Encoded'] =>
 	schema.Encoded;
 
 /**
- * Transformer schema that maps between numeric (1/0) and boolean values.
+ * Schema transformer that maps between numeric representations of booleans and JavaScript boolean values.
  *
- * Decodes a numeric value to a boolean: returns `true` only when the input is strictly `1`,
- * and `false` for any other numeric value.
- * Encodes a boolean to a number: `true` -> `1`, `false` -> `0`.
- *
- * Useful for interacting with storage layers or protocols that represent booleans as integers.
- *
- * @example
- * // decode
- * BooleanFromNumber.decode(1); // true
- * BooleanFromNumber.decode(0); // false
- *
- * // encode
- * BooleanFromNumber.encode(true); // 1
- * BooleanFromNumber.encode(false); // 0
- *
- * @remarks
- * The decode function performs a strict equality check against `1`. Values such as `2`, `-1`,
- * `null`, or `undefined` will decode to `false`.
- *
- * @constant
- * @public
+ * Decodes a number (0 or 1) into a boolean value.
+ * Encodes a boolean value into a number (0 or 1).
  */
-export const BooleanFromNumber = Schema.transform(Schema.Number, Schema.Boolean, {
-	decode: (n) => n === 1,
-	encode: (b) => (b ? 1 : 0),
-});
+export const BooleanFromNumber = Schema.Number.pipe(
+	Schema.decodeTo(Schema.Boolean, {
+		decode: SchemaGetter.transform((value: number) => Boolean(value)),
+		encode: SchemaGetter.transform((value: boolean) => (value ? 1 : 0)),
+	}),
+	Schema.annotate({
+		identifier: 'BooleanFromNumber',
+		title: 'BooleanFromNumber',
+		description: 'Transforms a number to a boolean and vice versa',
+		documentation: 'Transforms a number to a boolean and vice versa',
+	}),
+	Schema.overrideToFormatter(() => (value) => (value ? '1' : '0'))
+);
 
-export const NumberFromBoolean = Schema.transform(Schema.Boolean, Schema.Number, {
-	encode: (n) => n === 1,
-	decode: (b) => (b ? 1 : 0),
-});
+/**
+ * Schema transformer that maps between boolean values and numeric representations.
+ *
+ * Decodes a boolean value into a number (0 or 1).
+ * Encodes a number (0 or 1) into a boolean value.
+ */
+export const NumberFromBoolean = Schema.Boolean.pipe(
+	Schema.decodeTo(Schema.Number, {
+		decode: SchemaGetter.transform((value: boolean) => (value ? 1 : 0)),
+		encode: SchemaGetter.transform((value: number) => Boolean(value)),
+	}),
+	Schema.annotate({
+		identifier: 'NumberFromBoolean',
+		title: 'NumberFromBoolean',
+		description: 'Transforms a boolean to a number and vice versa',
+		documentation: 'Transforms a boolean to a number and vice versa',
+	}),
+	Schema.overrideToFormatter(() => (value) => (value ? '1' : '0'))
+);
 
 /**
  * Schema transformer that maps between JSON-encoded string arrays and TypeScript string arrays.
@@ -704,20 +634,29 @@ export const NumberFromBoolean = Schema.transform(Schema.Boolean, Schema.Number,
  * @constant
  * @public
  */
-export const StringArrayFromString = Schema.transform(Schema.String, Schema.Array(Schema.String), {
-	decode: (str) => {
-		try {
-			const parsed = JSON.parse(str);
-			if (Array.isArray(parsed) && parsed.every((item) => typeof item === 'string')) {
-				return parsed;
+export const StringArrayFromString = Schema.String.pipe(
+	Schema.decodeTo(Schema.Array(Schema.String), {
+		decode: SchemaGetter.transform((value: string) => {
+			try {
+				const parsed = JSON.parse(value);
+				if (Array.isArray(parsed) && parsed.every((item) => typeof item === 'string')) {
+					return parsed;
+				}
+				return [];
+			} catch {
+				return [];
 			}
-			return [];
-		} catch {
-			return [];
-		}
-	},
-	encode: (arr) => JSON.stringify(arr),
-});
+		}),
+		encode: SchemaGetter.transform((value: readonly string[]) => JSON.stringify(value)),
+	}),
+	Schema.annotate({
+		identifier: 'StringArrayFromString',
+		title: 'StringArrayFromString',
+		description: 'Transforms a JSON-encoded string to an array of strings and vice versa',
+		documentation: 'Transforms a JSON-encoded string to an array of strings and vice versa',
+	}),
+	Schema.overrideToFormatter(() => (value) => JSON.stringify(value))
+);
 
 /**
  * Schema transformer that maps between JSON-encoded strings and TypeScript objects.
@@ -741,13 +680,11 @@ export const StringArrayFromString = Schema.transform(Schema.String, Schema.Arra
  * @constant
  * @public
  */
-export const JSONObjectFromString = Schema.transform(
-	Schema.String,
-	Schema.Record({ key: Schema.String, value: Schema.Unknown }),
-	{
-		decode: (str) => {
+export const JSONObjectFromString = Schema.String.pipe(
+	Schema.decodeTo(Schema.Record(Schema.String, Schema.Unknown), {
+		decode: SchemaGetter.transform((value: string) => {
 			try {
-				const parsed = JSON.parse(str);
+				const parsed = JSON.parse(value);
 				if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
 					return parsed;
 				}
@@ -755,9 +692,16 @@ export const JSONObjectFromString = Schema.transform(
 			} catch {
 				return {};
 			}
-		},
-		encode: (obj) => JSON.stringify(obj),
-	}
+		}),
+		encode: SchemaGetter.transform((value: Record<string, unknown>) => JSON.stringify(value)),
+	}),
+	Schema.annotate({
+		identifier: 'JSONObjectFromString',
+		title: 'JSONObjectFromString',
+		description: 'Transforms a JSON-encoded string to a TypeScript object and vice versa',
+		documentation: 'Transforms a JSON-encoded string to a TypeScript object and vice versa',
+	}),
+	Schema.overrideToFormatter(() => (value) => JSON.stringify(value))
 );
 
 /**

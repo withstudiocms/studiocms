@@ -9,9 +9,9 @@ import {
 	SqliteIntrospector,
 	SqliteQueryCompiler,
 } from 'kysely';
-import type { LibSQLDialectConfig } from './dialect-config.js';
-import { LibSQLDriver } from './driver.js';
-import { freeze } from './utils.js';
+import type { LibSQLDialectConfig } from './dialect-config';
+import { LibSQLDriver } from './driver';
+import { freeze } from './utils';
 
 export class LibSQLDialect implements Dialect {
 	readonly #config: LibSQLDialectConfig;

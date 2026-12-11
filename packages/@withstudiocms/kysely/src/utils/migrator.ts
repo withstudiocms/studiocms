@@ -3,14 +3,14 @@
 
 import { Effect } from 'effect';
 import type { Kysely } from 'kysely';
-import { handleCause, SqlError } from './errors.js';
-import { addMissingIndexes, dropRemovedIndexes, getTableIndexes } from './indexes.js';
-import { getTableColumns, getTableTriggers, tableExists } from './introspection.js';
-import { addMissingColumns, createTable, detectRemovedTables } from './tables.js';
-import { addMissingTriggersForTable, dropRemovedTriggersForTable } from './triggers.js';
-import { parseTableSchema, stringifyTableSchema, type TableDefinition } from './types.js';
+import { handleCause, SqlError } from './errors';
+import { addMissingIndexes, dropRemovedIndexes, getTableIndexes } from './indexes';
+import { getTableColumns, getTableTriggers, tableExists } from './introspection';
+import { addMissingColumns, createTable, detectRemovedTables } from './tables';
+import { addMissingTriggersForTable, dropRemovedTriggersForTable } from './triggers';
+import { parseTableSchema, stringifyTableSchema, type TableDefinition } from './types';
 
-export * from './types.js';
+export * from './types';
 
 const legacyTableName = 'kysely_schema';
 const v1TableName = '_kysely_schema_v1';
@@ -73,7 +73,8 @@ const schemaManager = Effect.fn('schemaManager')(function* (
 
 		if (rows.length > 0) {
 			const latestDefinition = rows[0].definition;
-			previousSchemaDefinitionInternal = yield* parseTableSchema(latestDefinition);
+			const temp = yield* parseTableSchema(latestDefinition as string);
+			previousSchemaDefinitionInternal = temp as TableDefinition[];
 		}
 
 		// Create the new schema table if it doesn't exist
@@ -132,9 +133,10 @@ const schemaManager = Effect.fn('schemaManager')(function* (
 		}
 
 		const latestDefinition = rows[0].definition;
-		return yield* parseTableSchema(latestDefinition);
+		const def = yield* parseTableSchema(latestDefinition);
+		return def as TableDefinition[];
 	}).pipe(
-		Effect.catchAll(
+		Effect.catch(
 			Effect.fn(function* (cause) {
 				yield* Effect.logError(cause);
 				return [] as TableDefinition[];
@@ -142,7 +144,7 @@ const schemaManager = Effect.fn('schemaManager')(function* (
 		)
 	);
 
-	const getPreviousSchema = () =>
+	const getPreviousSchema = (): Effect.Effect<TableDefinition[], never, never> =>
 		useDbSchema ? loadPreviousSchemaFromDB : Effect.succeed(previousSchemaDefinitionInternal);
 
 	const saveSchema = Effect.fn('saveSchema')(function* (schemaDefinition: TableDefinition[]) {
@@ -302,7 +304,7 @@ export const syncDatabaseSchema = (
 			yield* migrationManager.saveSchema(schemaDefinition);
 
 			yield* Effect.logDebug('✅ Database schema synchronization complete.');
-		}).pipe(Effect.catchAllCause(handleCause))
+		}).pipe(Effect.catchCause(handleCause))
 	);
 
 /**
@@ -381,7 +383,7 @@ export const rollbackMigration = (
 			yield* migrationManager.saveSchema(previousSchema);
 
 			yield* Effect.logDebug('✅ Migration rollback completed!');
-		}).pipe(Effect.catchAllCause(handleCause))
+		}).pipe(Effect.catchCause(handleCause))
 	);
 
 /* v8 ignore stop */
