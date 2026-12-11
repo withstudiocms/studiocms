@@ -1,10 +1,9 @@
-import { HttpApi, HttpApiGroup } from '@effect/platform';
-import { Description, License, Title, Transform, Version } from '@effect/platform/OpenApi';
+import { HttpApi, HttpApiGroup } from 'effect/http-api';
+import { Description, License, Title, Transform, Version } from 'effect/http-api/OpenApi';
 import pkg from '../../package.json';
-import { StudioCMSLicenseAnnotation, StudioCMSTransformAnnotation } from '../consts.js';
-import { DashboardAPIError } from './errors.js';
-import { adminApiTokensDelete, apiTokensDelete, apiTokensPost } from './routes/api-tokens.js';
-import { configPost } from './routes/config.js';
+import { StudioCMSLicenseAnnotation, StudioCMSTransformAnnotation } from '../consts';
+import { adminApiTokensDelete, apiTokensDelete, apiTokensPost } from './routes/api-tokens';
+import { configPost } from './routes/config';
 import {
 	contentDiffPost,
 	contentFolderDelete,
@@ -13,26 +12,26 @@ import {
 	contentPageDelete,
 	contentPagePatch,
 	contentPagePost,
-} from './routes/content.js';
+} from './routes/content';
 import {
 	createResetLinkPost,
 	createUserInvitePost,
 	createUserPost,
-} from './routes/create-endpoints.js';
-import { emailNotificationsSettingsPost } from './routes/email-notifications-settings.js';
-import { mailerCheckEmailPost, mailerConfigPatch, mailerConfigPost } from './routes/mailer.js';
-import { pluginsSettingsPost } from './routes/plugins.js';
-import { profilePost } from './routes/profile.js';
-import { resetPasswordPost } from './routes/reset-password.js';
-import { searchListGet } from './routes/search-list.js';
-import { taxonomyDelete, taxonomyPost, taxonomySearchGet } from './routes/taxonomy.js';
-import { templatesPost } from './routes/templates.js';
-import { updateUserNotificationsPost, usersDelete, usersPost } from './routes/users.js';
-import { resendVerifyEmailPost, verifyEmailGet } from './routes/verify-email-endpoints.js';
-import { verifySessionPost } from './routes/verify-session.js';
+} from './routes/create-endpoints';
+import { emailNotificationsSettingsPost } from './routes/email-notifications-settings';
+import { mailerCheckEmailPost, mailerConfigPatch, mailerConfigPost } from './routes/mailer';
+import { pluginsSettingsPost } from './routes/plugins';
+import { profilePost } from './routes/profile';
+import { resetPasswordPost } from './routes/reset-password';
+import { searchListGet } from './routes/search-list';
+import { taxonomyDelete, taxonomyPost, taxonomySearchGet } from './routes/taxonomy';
+import { templatesPost } from './routes/templates';
+import { updateUserNotificationsPost, usersDelete, usersPost } from './routes/users';
+import { resendVerifyEmailPost, verifyEmailGet } from './routes/verify-email-endpoints';
+import { verifySessionPost } from './routes/verify-session';
 
-export * from './errors.js';
-export * from './schemas.js';
+export * from './errors';
+export * from './schemas';
 
 /**
  * API Tokens subgroup for managing API tokens within the StudioCMS Dashboard.
@@ -45,7 +44,6 @@ export class DashboardApiTokensGroup extends HttpApiGroup.make('apiTokens')
 	.add(apiTokensPost)
 	.add(apiTokensDelete)
 	.add(adminApiTokensDelete)
-	.addError(DashboardAPIError, { status: 500 })
 	.prefix('/dashboard') {}
 
 /**
@@ -57,7 +55,6 @@ export class DashboardConfigApi extends HttpApiGroup.make('config')
 	.annotate(Version, pkg.version)
 	.annotate(License, StudioCMSLicenseAnnotation)
 	.add(configPost)
-	.addError(DashboardAPIError, { status: 500 })
 	.prefix('/dashboard') {}
 
 /**
@@ -78,7 +75,6 @@ export class DashboardContentApi extends HttpApiGroup.make('content')
 	.add(contentFolderPatch)
 	.add(contentFolderDelete)
 	.add(contentDiffPost)
-	.addError(DashboardAPIError, { status: 500 })
 	.prefix('/dashboard') {}
 
 /**
@@ -95,7 +91,6 @@ export class DashboardMailerApi extends HttpApiGroup.make('mailer')
 	.add(mailerCheckEmailPost)
 	.add(mailerConfigPost)
 	.add(mailerConfigPatch)
-	.addError(DashboardAPIError, { status: 500 })
 	.prefix('/dashboard') {}
 
 /**
@@ -112,7 +107,6 @@ export class DashboardCreateApi extends HttpApiGroup.make('create')
 	.add(createResetLinkPost)
 	.add(createUserInvitePost)
 	.add(createUserPost)
-	.addError(DashboardAPIError, { status: 500 })
 	.prefix('/dashboard') {}
 
 /**
@@ -127,7 +121,6 @@ export class DashboardEmailNotificationsApi extends HttpApiGroup.make('emailNoti
 	.annotate(Version, pkg.version)
 	.annotate(License, StudioCMSLicenseAnnotation)
 	.add(emailNotificationsSettingsPost)
-	.addError(DashboardAPIError, { status: 500 })
 	.prefix('/dashboard') {}
 
 /**
@@ -139,7 +132,6 @@ export class DashboardPluginsApi extends HttpApiGroup.make('plugins')
 	.annotate(Version, pkg.version)
 	.annotate(License, StudioCMSLicenseAnnotation)
 	.add(pluginsSettingsPost)
-	.addError(DashboardAPIError, { status: 500 })
 	.prefix('/dashboard') {}
 
 /**
@@ -151,7 +143,6 @@ export class DashboardProfileApi extends HttpApiGroup.make('profile')
 	.annotate(Version, pkg.version)
 	.annotate(License, StudioCMSLicenseAnnotation)
 	.add(profilePost)
-	.addError(DashboardAPIError, { status: 500 })
 	.prefix('/dashboard') {}
 
 /**
@@ -163,7 +154,6 @@ export class DashboardResetPasswordApi extends HttpApiGroup.make('resetPassword'
 	.annotate(Version, pkg.version)
 	.annotate(License, StudioCMSLicenseAnnotation)
 	.add(resetPasswordPost)
-	.addError(DashboardAPIError, { status: 500 })
 	.prefix('/dashboard') {}
 
 /**
@@ -178,7 +168,6 @@ export class DashboardSearchApi extends HttpApiGroup.make('search')
 	.annotate(Version, pkg.version)
 	.annotate(License, StudioCMSLicenseAnnotation)
 	.add(searchListGet)
-	.addError(DashboardAPIError, { status: 500 })
 	.prefix('/dashboard') {}
 
 /**
@@ -192,7 +181,6 @@ export class DashboardTaxonomyApi extends HttpApiGroup.make('taxonomy')
 	.add(taxonomyPost)
 	.add(taxonomyDelete)
 	.add(taxonomySearchGet)
-	.addError(DashboardAPIError, { status: 500 })
 	.prefix('/dashboard') {}
 
 /**
@@ -204,7 +192,6 @@ export class DashboardTemplatesApi extends HttpApiGroup.make('templates')
 	.annotate(Version, pkg.version)
 	.annotate(License, StudioCMSLicenseAnnotation)
 	.add(templatesPost)
-	.addError(DashboardAPIError, { status: 500 })
 	.prefix('/dashboard') {}
 
 /**
@@ -218,7 +205,6 @@ export class DashboardUsersApi extends HttpApiGroup.make('users')
 	.add(updateUserNotificationsPost)
 	.add(usersPost)
 	.add(usersDelete)
-	.addError(DashboardAPIError, { status: 500 })
 	.prefix('/dashboard') {}
 
 /**
@@ -235,7 +221,6 @@ export class DashboardVerifyEndpointsApi extends HttpApiGroup.make('verifyEndpoi
 	.add(verifyEmailGet)
 	.add(resendVerifyEmailPost)
 	.add(verifySessionPost)
-	.addError(DashboardAPIError, { status: 500 })
 	.prefix('/dashboard') {}
 
 /**
