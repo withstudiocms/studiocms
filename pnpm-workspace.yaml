@@ -39,10 +39,8 @@ catalog:
   "@types/mdast": ^4.0.4
   "@types/node": ^22.0.0
   "@types/semver": ^7.8.0
-  deepmerge-ts: ^8.0.2
   esbuild: ^0.25.8
   sharp: ^0.34.3
-  tinyglobby: ^0.2.17
   typescript: ^6.0.3
   diff: ^8.0.4
   dotenv: ^18.0.10
@@ -77,10 +75,8 @@ catalogs:
     vite: ^8.0.0
 
   effect:
-    "@effect/cli": ^0.77.2
-    "@effect/platform": ^0.97.2
-    "@effect/platform-node": ^0.108.2
-    effect: ^3.22.2
+    "@effect/platform-node": ^4.0.2
+    effect: ^4.0.2
 
   kysely:
     "@libsql/client": ^0.18.0

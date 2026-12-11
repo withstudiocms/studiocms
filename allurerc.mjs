@@ -16,14 +16,16 @@ const packagesWithTests = [
 	'@studiocms/wysiwyg',
 
 	'@withstudiocms/auth-kit',
-	'@withstudiocms/buildkit',
 	'@withstudiocms/cli-kit',
 	'@withstudiocms/component-registry',
 	'@withstudiocms/config-utils',
-	'@withstudiocms/effect',
 	'@withstudiocms/internal_helpers',
 	'@withstudiocms/template-lang',
 	'@withstudiocms/kysely',
+
+	// Deprecated/To be removed
+	// '@withstudiocms/buildkit',
+	// '@withstudiocms/effect',
 ];
 
 // Create a plugins configuration object for each package with tests, using the @allurereport/plugin-awesome plugin. The report will be named `${pkg} Tests`, and will be published to the Allure server.
