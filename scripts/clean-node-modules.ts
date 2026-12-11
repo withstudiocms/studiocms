@@ -5,6 +5,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 class NodeModulesCleaner {
+	rootPath: string;
+	foundDirectories: string[];
+	deletedDirectories: string[];
+	errors: { path: string; error: string }[];
 	constructor(rootPath = process.cwd()) {
 		this.rootPath = path.resolve(rootPath);
 		this.foundDirectories = [];
@@ -32,17 +36,25 @@ class NodeModulesCleaner {
 				}
 			}
 		} catch (error) {
-			this.errors.push({ path: dir, error: error.message });
+			if (error instanceof Error) {
+				this.errors.push({ path: dir, error: error.message });
+			} else {
+				this.errors.push({ path: dir, error: String(error) });
+			}
 		}
 	}
 
-	async deleteDirectory(dirPath) {
+	async deleteDirectory(dirPath: string) {
 		try {
 			await fs.promises.rm(dirPath, { recursive: true, force: true });
 			this.deletedDirectories.push(dirPath);
 			return true;
 		} catch (error) {
-			this.errors.push({ path: dirPath, error: error.message });
+			if (error instanceof Error) {
+				this.errors.push({ path: dirPath, error: error.message });
+			} else {
+				this.errors.push({ path: dirPath, error: String(error) });
+			}
 			return false;
 		}
 	}
@@ -97,7 +109,7 @@ class NodeModulesCleaner {
 
 		for (const dir of this.foundDirectories) {
 			try {
-				let size;
+				let size: string;
 				if (isWindows) {
 					// Use PowerShell on Windows
 					const sizeOutput = execSync(
