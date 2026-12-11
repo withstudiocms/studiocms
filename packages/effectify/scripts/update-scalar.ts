@@ -20,7 +20,7 @@ const source = `/** Auto-generated file. Do not edit. */
 export const javascript = ${JSON.stringify(`${jsBundle}`)}
 `;
 
-const pathToFile = getRelativePath('../src/_internal/httpApiScalar.ts');
+const pathToFile = getRelativePath('../src/web/_internal/http-api-scalar.ts');
 
 console.log(`Writing to ${pathToFile}`);
 
