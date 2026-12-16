@@ -84,7 +84,7 @@
 		"deepmerge-ts": "catalog:",
 		"effectify": "workspace:^",
 		"micromatch": "^4.0.8",
-		"nodemailer": "^10.6.1",
+		"nodemailer": "^10.6.7",
 		"socks": "^2.8.11"
 	},
 	"devDependencies": {
