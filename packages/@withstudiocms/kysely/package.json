@@ -59,6 +59,10 @@
       "types": "./dist/client.d.ts",
       "default": "./dist/client.js"
     },
+    "./logger": {
+      "types": "./dist/logger.d.ts",
+      "default": "./dist/logger.js"
+    },
     "./plugin": {
       "types": "./dist/plugin.d.ts",
       "default": "./dist/plugin.js"
