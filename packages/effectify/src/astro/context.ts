@@ -110,7 +110,7 @@ export const parseAPIContextFormDataToObject = <A, E, R>(
 		return entries as A;
 	}).pipe(
 		Effect.catchTag('SchemaError', (error) =>
-			Effect.fail(new AstroAPIContextError({ message: 'Failed to decode JSON', cause: error }))
+			Effect.fail(new AstroAPIContextError({ message: 'Failed to decode formData', cause: error }))
 		)
 	);
 

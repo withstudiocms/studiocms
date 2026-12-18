@@ -205,7 +205,7 @@ describe(parentSuiteName, () => {
 
 				await expect(Effect.runPromise(effect)).rejects.toSatisfy(
 					(error) =>
-						error instanceof AstroAPIContextError && error.message === 'Failed to decode JSON'
+						error instanceof AstroAPIContextError && error.message === 'Failed to decode formData'
 				);
 			}
 		);
