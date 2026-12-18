@@ -91,7 +91,7 @@ export const renderMarkdown = HttpApiEndpoint.post('renderMarkdown', '/render', 
 		httpApiStatus: 500,
 	}),
 	payload: RenderMarkdownPayloadSchema,
-	params: RenderMarkdownParamsSchema,
+	query: RenderMarkdownParamsSchema,
 })
 	.middleware(AstroLocalsMiddleware)
 	.annotate(Title, 'Render Markdown')

@@ -53,7 +53,7 @@ export const resendVerifyEmailPost = HttpApiEndpoint.post(
  * - Users must be logged into the current StudioCMS instance with appropriate permissions to use this endpoint.
  */
 export const verifyEmailGet = HttpApiEndpoint.get('verifyEmail', '/verify-email', {
-	params: {
+	query: {
 		token: Schema.String,
 		userId: Schema.String,
 	},
