@@ -1,7 +1,7 @@
 /* v8 ignore start */
 import { Effect } from 'effect';
 import { type QueryResult, type Sql, sql } from 'kysely';
-import { SqlError } from './errors.js';
+import { SqlError } from './errors';
 
 /**
  * Wraps a SQL execution function in an Effect, handling errors appropriately.

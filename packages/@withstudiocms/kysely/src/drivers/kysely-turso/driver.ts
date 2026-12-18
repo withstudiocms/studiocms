@@ -5,7 +5,7 @@ import {
 	SqliteDriver,
 	type TransactionSettings,
 } from 'kysely';
-import type { LibSQLClient, LibSQLDialectConfig, LibSQLTransaction } from './dialect-config.js';
+import type { LibSQLClient, LibSQLDialectConfig, LibSQLTransaction } from './dialect-config';
 
 const BEGIN_TRANSACTION_SYMBOL = Symbol('begin');
 const COMMIT_TRANSACTION_SYMBOL = Symbol('commit');

@@ -55,7 +55,7 @@ export const allureTester = (allureMeta: { suiteParentName: string; suiteName: s
 		 * and parameters provided. This helps in organizing and categorizing
 		 * test results in Allure reports.
 		 */
-		setupAllure: async ({ _local }, use) => {
+		setupAllure: async ({ annotate: _ }, use) => {
 			await use(async ({ subSuiteName, tags, parameters, description }) => {
 				// Configure Allure context for the test
 				await allure.parentSuite(allureMeta.suiteParentName);
@@ -82,7 +82,7 @@ export const allureTester = (allureMeta: { suiteParentName: string; suiteName: s
 		 * This fixture exposes Allure's step function directly,
 		 * allowing tests to create nested steps in the Allure report.
 		 */
-		step: async ({ _local }, use) => await use(allure.step),
+		step: async ({ annotate: _ }, use) => await use(allure.step),
 	});
 
 /**

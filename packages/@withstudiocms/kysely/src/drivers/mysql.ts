@@ -29,7 +29,7 @@ import { createPool, type PoolOptions } from 'mysql2';
 class MysqlEnvConfig {
 	private readonly database: Redacted.Redacted<string>;
 	private readonly host: Redacted.Redacted<string>;
-	private readonly port: Redacted.Redacted<number>;
+	private readonly port: number;
 	private readonly user: Redacted.Redacted<string>;
 	private readonly password: Redacted.Redacted<string>;
 	private readonly connectionLimit: number = 10;
@@ -37,7 +37,7 @@ class MysqlEnvConfig {
 	constructor(opts: {
 		database: Redacted.Redacted<string>;
 		host: Redacted.Redacted<string>;
-		port: Redacted.Redacted<number>;
+		port: number;
 		user: Redacted.Redacted<string>;
 		password: Redacted.Redacted<string>;
 		connectionLimit?: number;
@@ -56,7 +56,7 @@ class MysqlEnvConfig {
 		return {
 			database: Redacted.value(this.database),
 			host: Redacted.value(this.host),
-			port: Redacted.value(this.port),
+			port: this.port,
 			user: Redacted.value(this.user),
 			password: Redacted.value(this.password),
 			connectionLimit: this.connectionLimit,
@@ -85,20 +85,18 @@ class MysqlEnvConfig {
  * to prevent accidental exposure in logs or error messages.
  */
 const envConfig = Config.all({
-	database: Config.redacted('MYSQL_DATABASE').pipe(
-		Config.orElse(() => Config.redacted('CMS_MYSQL_DATABASE'))
+	database: Config.Redacted('MYSQL_DATABASE').pipe(
+		Config.orElse(() => Config.Redacted('CMS_MYSQL_DATABASE'))
 	),
-	host: Config.redacted('MYSQL_HOST').pipe(Config.orElse(() => Config.redacted('CMS_MYSQL_HOST'))),
-	port: Config.redacted(Config.number('MYSQL_PORT')).pipe(
-		Config.orElse(() => Config.redacted(Config.number('CMS_MYSQL_PORT')))
-	),
-	user: Config.redacted('MYSQL_USER').pipe(Config.orElse(() => Config.redacted('CMS_MYSQL_USER'))),
-	password: Config.redacted('MYSQL_PASSWORD').pipe(
-		Config.orElse(() => Config.redacted('CMS_MYSQL_PASSWORD'))
+	host: Config.Redacted('MYSQL_HOST').pipe(Config.orElse(() => Config.Redacted('CMS_MYSQL_HOST'))),
+	port: Config.Number('MYSQL_PORT').pipe(Config.orElse(() => Config.Number('CMS_MYSQL_PORT'))),
+	user: Config.Redacted('MYSQL_USER').pipe(Config.orElse(() => Config.Redacted('CMS_MYSQL_USER'))),
+	password: Config.Redacted('MYSQL_PASSWORD').pipe(
+		Config.orElse(() => Config.Redacted('CMS_MYSQL_PASSWORD'))
 	),
 	connectionLimit: Config.withDefault(
-		Config.number('MYSQL_CONNECTION_LIMIT').pipe(
-			Config.orElse(() => Config.number('CMS_MYSQL_CONNECTION_LIMIT'))
+		Config.Number('MYSQL_CONNECTION_LIMIT').pipe(
+			Config.orElse(() => Config.Number('CMS_MYSQL_CONNECTION_LIMIT'))
 		),
 		undefined
 	),
