@@ -1,14 +1,14 @@
-import { HttpApiEndpoint } from '@effect/platform';
-import { Description, Summary, Title } from '@effect/platform/OpenApi';
-import { AstroLocalsMiddleware } from '../../astro-context.js';
-import { IntegrationsAPIError } from '../errors.js';
+import { HttpApiEndpoint } from 'effect/http-api';
+import { Description, Summary, Title } from 'effect/http-api/OpenApi';
+import { AstroLocalsMiddleware } from '../../middleware';
+import { IntegrationsAPIError } from '../errors';
 import {
 	StorageManagerPostRequestPayloads,
 	StorageManagerPostResponses,
 	StorageManagerPutHeaders,
 	StorageManagerPutPayload,
 	StorageManagerPutSuccessResponse,
-} from '../schemas.js';
+} from '../schemas';
 
 /**
  * HTTP API endpoint for the Storage Manager POST operation.
@@ -24,17 +24,18 @@ import {
  *
  * @throws {IntegrationsAPIError} Returns a 500 status code on server error
  */
-export const storageManagerPost = HttpApiEndpoint.post('storageManager', '/storage/manager')
+export const storageManagerPost = HttpApiEndpoint.post('storageManager', '/storage/manager', {
+	payload: StorageManagerPostRequestPayloads,
+	success: StorageManagerPostResponses,
+	error: IntegrationsAPIError.annotate({ httpApiStatus: 500 }),
+})
 	.annotate(Title, 'Storage Manager POST Endpoint')
 	.annotate(Summary, 'Storage Manager POST Endpoint')
 	.annotate(
 		Description,
 		'Endpoint to manage storage via POST requests.\n\n> [!note]\n> This endpoint verifies User authentication using [Astro Locals Context](https://docs.astro.build/en/guides/middleware/#storing-data-in-contextlocals) and may require users to be logged into the current StudioCMS instance.\n\n## For more information\n- [Storage Manager API Documentation](https://docs.studiocms.dev/en/storage-api/api-endpoint/)'
 	)
-	.middleware(AstroLocalsMiddleware)
-	.setPayload(StorageManagerPostRequestPayloads)
-	.addSuccess(StorageManagerPostResponses)
-	.addError(IntegrationsAPIError, { status: 500 });
+	.middleware(AstroLocalsMiddleware);
 
 /**
  * HTTP API endpoint for the Storage Manager PUT operation.
@@ -50,15 +51,16 @@ export const storageManagerPost = HttpApiEndpoint.post('storageManager', '/stora
  *
  * @throws {IntegrationsAPIError} Returns a 500 status code on server error
  */
-export const storageManagerPut = HttpApiEndpoint.put('storageManagerUpload', '/storage/manager')
+export const storageManagerPut = HttpApiEndpoint.put('storageManagerUpload', '/storage/manager', {
+	headers: StorageManagerPutHeaders,
+	payload: StorageManagerPutPayload,
+	success: StorageManagerPutSuccessResponse,
+	error: IntegrationsAPIError.annotate({ httpApiStatus: 500 }),
+})
 	.annotate(Title, 'Storage Manager PUT Endpoint')
 	.annotate(Summary, 'Storage Manager PUT Endpoint')
 	.annotate(
 		Description,
 		'Endpoint to Upload files via PUT requests.\n\n> [!note]\n> This endpoint verifies User authentication using [Astro Locals Context](https://docs.astro.build/en/guides/middleware/#storing-data-in-contextlocals) and requires users to be logged into the current StudioCMS instance.\n\n## For more information\n- [Storage Manager API Documentation](https://docs.studiocms.dev/en/storage-api/api-endpoint/)'
 	)
-	.middleware(AstroLocalsMiddleware)
-	.setHeaders(StorageManagerPutHeaders)
-	.setPayload(StorageManagerPutPayload)
-	.addSuccess(StorageManagerPutSuccessResponse)
-	.addError(IntegrationsAPIError, { status: 500 });
+	.middleware(AstroLocalsMiddleware);

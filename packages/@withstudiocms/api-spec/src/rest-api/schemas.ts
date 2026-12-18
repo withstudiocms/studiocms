@@ -1,3 +1,6 @@
+import { Struct } from 'effect';
+import * as Schema from 'effect/Schema';
+import { BooleanFromString } from 'effectify/schemas';
 import {
 	StudioCMSOAuthAccounts,
 	StudioCMSPageContent,
@@ -6,8 +9,7 @@ import {
 	StudioCMSPageDataTags,
 	StudioCMSPermissions,
 	StudioCMSUsersTable,
-} from '@withstudiocms/sdk/tables';
-import * as Schema from 'effect/Schema';
+} from '../tables';
 
 /**
  * Standard error response schema for the StudioCMS APIs.
@@ -98,14 +100,11 @@ export const PublicV1FolderGetSearchParams = Schema.Struct({
 	parent: Schema.optional(Schema.String),
 });
 
-const PageDataStrippedBase = StudioCMSPageData.Select.omit('categories', 'tags', 'contributorIds');
-const UsersTableBase = StudioCMSUsersTable.Select.omit(
-	'email',
-	'password',
-	'updatedAt',
-	'createdAt',
-	'emailVerified',
-	'notifications'
+const PageDataStrippedBase = StudioCMSPageData.Select.mapFields(
+	Struct.pick(['categories', 'tags', 'contributorIds'])
+);
+const UsersTableBase = StudioCMSUsersTable.Select.mapFields(
+	Struct.pick(['email', 'password', 'updatedAt', 'createdAt', 'emailVerified', 'notifications'])
 );
 
 /**
@@ -140,19 +139,21 @@ export const PublicV1GetPagesSearchParams = Schema.Struct({
  */
 export const SecureV1GetPagesSearchParams = Schema.Struct({
 	...PublicV1GetPagesSearchParams.fields,
-	draft: Schema.optional(Schema.BooleanFromString),
-	published: Schema.optional(Schema.BooleanFromString),
+	draft: Schema.optional(BooleanFromString),
+	published: Schema.optional(BooleanFromString),
 });
 
 /**
  * Partial schema for category data.
  */
-export const PartialCategories = Schema.partial(StudioCMSPageDataCategories.Select);
+export const PartialCategories = StudioCMSPageDataCategories.Select.mapFields(
+	Struct.map(Schema.optional)
+);
 
 /**
  * Partial schema for tags data.
  */
-export const PartialTags = Schema.partial(StudioCMSPageDataTags.Select);
+export const PartialTags = StudioCMSPageDataTags.Select.mapFields(Struct.map(Schema.optional));
 
 /**
  * Deletion success response schema.
@@ -173,7 +174,7 @@ export const SuccessResponse = Schema.Struct({
  */
 export class FolderBase extends Schema.Class<FolderBase>('FolderBase')({
 	folderName: Schema.String,
-	parentFolder: Schema.Union(Schema.String, Schema.Null),
+	parentFolder: Schema.Union([Schema.String, Schema.Null]),
 }) {}
 
 /**
@@ -204,7 +205,7 @@ export const StudioCMSDynamicSiteConfigComplete = Schema.Struct({
 /**
  * Base Permission ranks for users.
  */
-const UsersPermissionRanksBase = Schema.Literal('owner', 'admin', 'editor', 'visitor');
+const UsersPermissionRanksBase = Schema.Literals(['owner', 'admin', 'editor', 'visitor']);
 
 /**
  * Schema for user data in index.
@@ -212,27 +213,25 @@ const UsersPermissionRanksBase = Schema.Literal('owner', 'admin', 'editor', 'vis
 export class RestUsersIndexJSONData extends Schema.Class<RestUsersIndexJSONData>(
 	'RestUsersIndexJSONData'
 )({
-	username: Schema.Union(Schema.String, Schema.Undefined),
-	password: Schema.Union(Schema.String, Schema.Undefined),
-	email: Schema.Union(Schema.String, Schema.Undefined),
-	displayname: Schema.Union(Schema.String, Schema.Undefined),
-	rank: Schema.Union(UsersPermissionRanksBase, Schema.Undefined),
+	username: Schema.Union([Schema.String, Schema.Undefined]),
+	password: Schema.Union([Schema.String, Schema.Undefined]),
+	email: Schema.Union([Schema.String, Schema.Undefined]),
+	displayname: Schema.Union([Schema.String, Schema.Undefined]),
+	rank: Schema.Union([UsersPermissionRanksBase, Schema.Undefined]),
 }) {}
 
 /**
  * Schema for user data by ID.
  */
 export class RestUsersIdJSONData extends Schema.Class<RestUsersIdJSONData>('RestUsersIdJSONData')({
-	rank: Schema.Union(UsersPermissionRanksBase, Schema.Literal('unknown')),
+	rank: Schema.Union([UsersPermissionRanksBase, Schema.Literal('unknown')]),
 }) {}
 
 /**
  * API-safe user fields, omitting sensitive information.
  */
-export const APISafeUserFields = StudioCMSUsersTable.Select.omit(
-	'password',
-	'emailVerified',
-	'notifications'
+export const APISafeUserFields = StudioCMSUsersTable.Select.mapFields(
+	Struct.omit(['password', 'emailVerified', 'notifications'])
 );
 
 /**
@@ -247,12 +246,14 @@ export const CombinedUserDataSchema = Schema.Struct({
 /**
  * Partial schema for page data.
  */
-export const RestPageDataPartial = Schema.partial(StudioCMSPageData.Select);
+export const RestPageDataPartial = StudioCMSPageData.Select.mapFields(Struct.map(Schema.optional));
 
 /**
  * Partial schema for page content.
  */
-export const RestPageContentPartial = Schema.partial(StudioCMSPageContent.Select);
+export const RestPageContentPartial = StudioCMSPageContent.Select.mapFields(
+	Struct.map(Schema.optional)
+);
 
 /**
  * Combined schema for page JSON data including data and content.
@@ -279,7 +280,7 @@ export const DiffTrackingBase = Schema.Struct({
  * Schema for diff tracking return data with selected page metadata.
  */
 export const DiffTrackingReturn = Schema.Struct({
-	...DiffTrackingBase.omit('pageMetaData').fields,
+	...DiffTrackingBase.mapFields(Struct.omit(['pageMetaData'])).fields,
 	pageMetaData: Schema.Struct({
 		start: StudioCMSPageData.Select,
 		end: StudioCMSPageData.Select,
