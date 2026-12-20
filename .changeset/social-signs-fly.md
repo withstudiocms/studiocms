@@ -6,7 +6,7 @@ Refactors Auth-kit utilities for Effect v4
 
 Breaking Changes:
 - `EncryptionModule.encryptToString` renamed to `EncryptionModule.encryptString`
-- Replaced `makeScript` helper, Now provide options directly to the `AuthKit.Make(...)` Service Builder
+- Replaced `makeScrypt` helper, Now provide options directly to the `AuthKit.Make(...)` Service Builder
 - `AuthKit` creation is now much simpler and only requires calling `AuthKit.Make()` with the `RawAuthKitConfig`
 
 Building an AuthKit Test Effect instance:
