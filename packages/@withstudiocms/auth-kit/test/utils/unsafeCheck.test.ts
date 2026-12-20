@@ -1,5 +1,5 @@
-import { Effect, runEffect } from '@withstudiocms/effect';
 import * as allure from 'allure-js-commons';
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 import { CheckIfUnsafe } from '../../src/utils/unsafeCheck.js';
 import { parentSuiteName, sharedTags } from '../test-utils.js';
@@ -7,7 +7,7 @@ import { parentSuiteName, sharedTags } from '../test-utils.js';
 const localSuiteName = 'CheckIfUnsafe Tests';
 
 describe(parentSuiteName, async () => {
-	const service = await runEffect(CheckIfUnsafe.pipe(Effect.provide(CheckIfUnsafe.Default)));
+	const service = await Effect.runPromise(CheckIfUnsafe.pipe(Effect.provide(CheckIfUnsafe.Make())));
 
 	[
 		{
@@ -29,7 +29,7 @@ describe(parentSuiteName, async () => {
 			await allure.parameter('expected', String(expected));
 
 			await allure.step(`Should return ${expected}`, async () => {
-				const result = await runEffect(service.username(input));
+				const result = await Effect.runPromise(service.username(input));
 				expect(result).toBe(expected);
 			});
 		});
@@ -55,7 +55,7 @@ describe(parentSuiteName, async () => {
 			await allure.parameter('expected', String(expected));
 
 			await allure.step(`Should return ${expected}`, async () => {
-				const result = await runEffect(service.password(input));
+				const result = await Effect.runPromise(service.password(input));
 				expect(result).toBe(expected);
 			});
 		});

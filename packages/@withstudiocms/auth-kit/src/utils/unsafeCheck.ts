@@ -1,10 +1,42 @@
 /** biome-ignore-all lint/suspicious/noTsIgnore: Working with auto-generated modules */
-import { Effect } from '@withstudiocms/effect';
-import { useUnsafeCheckError } from '../errors.js';
+import { Context, Effect, Layer } from 'effect';
+import { type CheckIfUnsafeError, useUnsafeCheckError } from '../errors';
 // @ts-ignore - This is an Auto-generated module
-import { isReservedPassword } from './lists/passwords.js';
+import { isReservedPassword } from './lists/passwords';
 // @ts-ignore - This is an Auto-generated module
-import { isReservedUsername } from './lists/usernames.js';
+import { isReservedUsername } from './lists/usernames';
+
+/**
+ * Interface representing the structure of the unsafe check utility.
+ */
+export interface UnsafeCheck {
+	username: (val: string) => Effect.Effect<boolean, CheckIfUnsafeError, never>;
+	password: (val: string) => Effect.Effect<boolean, CheckIfUnsafeError, never>;
+}
+
+/**
+ * Effect that provides the unsafe check utility functions.
+ */
+const unsafeCheckEffect = Effect.fn(
+	'@withstudiocms/auth-kit/src/utils/unsafeCheck.unsafeCheckEffect'
+)(function* () {
+	const username = (val: string) =>
+		useUnsafeCheckError(
+			() => isReservedUsername(val),
+			'An unknown Error occurred when checking the username list'
+		);
+
+	const password = (val: string) =>
+		useUnsafeCheckError(
+			() => isReservedPassword(val),
+			'An unknown Error occurred when checking the password list'
+		);
+
+	return {
+		username,
+		password,
+	};
+});
 
 /**
  * A service class that provides utility functions to check if a value is unsafe,
@@ -19,43 +51,10 @@ import { isReservedUsername } from './lists/usernames.js';
  * const isReservedUsername = yield* checkIfUnsafe.username('admin');
  * const isPassword = yield* checkIfUnsafe.password('123456');
  * ```
- *
- * @class
- * @implements {Effect.Service<CheckIfUnsafe>}
  */
-export class CheckIfUnsafe extends Effect.Service<CheckIfUnsafe>()(
-	'studiocms/virtuals/auth/utils/unsafeCheck/CheckIfUnsafe',
-	{
-		effect: Effect.gen(function* () {
-			/**
-			 * Checks if a value is a reserved username
-			 *
-			 * @param value - The value to check
-			 * @returns An object containing functions to check if the value is a reserved username or password
-			 */
-			const username = (val: string) =>
-				useUnsafeCheckError(
-					() => isReservedUsername(val),
-					'An unknown Error occurred when checking the username list'
-				);
-
-			/**
-			 * Checks if a value is a password
-			 *
-			 * @param value - The value to check
-			 * @returns An object containing functions to check if the value is a reserved username or password
-			 */
-
-			const password = (val: string) =>
-				useUnsafeCheckError(
-					() => isReservedPassword(val),
-					'An unknown Error occurred when checking the password list'
-				);
-
-			return {
-				username,
-				password,
-			};
-		}),
-	}
-) {}
+export class CheckIfUnsafe extends Context.Service<CheckIfUnsafe, UnsafeCheck>()(
+	'@withstudiocms/auth-kit/src/utils/unsafeCheck.CheckIfUnsafe'
+) {
+	static Make = (): Layer.Layer<CheckIfUnsafe, never, never> =>
+		Layer.effect(this, unsafeCheckEffect());
+}

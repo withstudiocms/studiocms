@@ -1,10 +1,13 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: allowed for tests */
-import { Effect, runEffect } from '@withstudiocms/effect';
-import { Scrypt as _Scrypt, ScryptConfigOptions } from '@withstudiocms/effect/scrypt';
+
 import * as allure from 'allure-js-commons';
+import { Effect, Layer } from 'effect';
 import { describe, expect, test } from 'vitest';
-import { User } from '../../src/modules/user.js';
+import { PasswordService } from '../../src/modules/password.js';
+import { SessionService } from '../../src/modules/session.js';
+import { UserService } from '../../src/modules/user.js';
 import { type UserConfig, UserPermissionLevel } from '../../src/types.js';
+import { Scrypt, ScryptConfigOptions } from '../../src/utils/scrypt.js';
 import { makeSessionId } from '../../src/utils/session.js';
 import { parentSuiteName, sharedTags } from '../test-utils.js';
 
@@ -27,7 +30,7 @@ const fakeUser = {
 	notifications: null,
 };
 const fakeSession = {
-	id: await runEffect(makeSessionId('valid-session-token')),
+	id: await Effect.runPromise(makeSessionId('valid-session-token')),
 	userId: 'user-id',
 	expiresAt: new Date(Date.now() + 1000 * 60 * 60),
 };
@@ -53,7 +56,7 @@ const keyBytes = new Uint8Array(16);
 for (let i = 0; i < 16; i++) keyBytes[i] = i + 1;
 const CMS_ENCRYPTION_KEY = Buffer.from(keyBytes).toString('base64');
 
-const scrypt = ScryptConfigOptions({
+const scryptConfig = ScryptConfigOptions({
 	encryptionKey: CMS_ENCRYPTION_KEY,
 	keylen: 64,
 	options: {
@@ -62,16 +65,7 @@ const scrypt = ScryptConfigOptions({
 		p: 1,
 	},
 });
-/**
- * Scrypt Effect processor
- * @private
- */
-const Scrypt = Effect.gen(function* () {
-	const { run } = yield* _Scrypt;
-	return { run };
-}).pipe(Effect.provide(_Scrypt.makeLive(scrypt)));
-
-const userTools: UserConfig['userTools'] = {
+const userTools: NonNullable<UserConfig['userTools']> = {
 	createLocalUser: async (data) => ({
 		...fakeUser,
 		...data,
@@ -102,7 +96,6 @@ const userTools: UserConfig['userTools'] = {
 };
 
 const userConfig: UserConfig = {
-	Scrypt,
 	session: {
 		expTime: 1000 * 60 * 60,
 		cookieName: 'auth_session',
@@ -111,13 +104,14 @@ const userConfig: UserConfig = {
 	userTools,
 };
 
-const serviceBuilder = Effect.gen(function* () {
-	const _service = yield* User(userConfig);
-	return _service;
-});
+const passwordServiceLayer = PasswordService.Make().pipe(Layer.provide(Scrypt.Make(scryptConfig)));
+const sessionServiceLayer = SessionService.Make(userConfig.session);
+const serviceLayer = UserService.Make(userConfig).pipe(
+	Layer.provide(Layer.merge(passwordServiceLayer, sessionServiceLayer))
+);
 
 describe(parentSuiteName, async () => {
-	const service = await Effect.runPromise(serviceBuilder);
+	const service = await Effect.runPromise(UserService.pipe(Effect.provide(serviceLayer)));
 
 	[
 		{
@@ -139,7 +133,7 @@ describe(parentSuiteName, async () => {
 			await allure.parameter('expected', String(expected));
 
 			await allure.step(`Should return ${expected}`, async () => {
-				const result = await runEffect(service.verifyUsernameInput(input));
+				const result = await Effect.runPromise(service.verifyUsernameInput(input));
 				if (expected === true) {
 					expect(result).toBe(true);
 				} else {
@@ -157,7 +151,7 @@ describe(parentSuiteName, async () => {
 
 		const email = 'test@example.com';
 		await allure.step('Should return a valid Libravatar URL', async (ctx) => {
-			const url = await runEffect(service.createUserAvatar(email));
+			const url = await Effect.runPromise(service.createUserAvatar(email));
 			await ctx.parameter('generated URL', url);
 			expect(typeof url).toBe('string');
 			expect(url).toMatch(/^https:\/\/seccdn\.libravatar\.org\/avatar\/[a-f0-9]+/);
@@ -171,7 +165,7 @@ describe(parentSuiteName, async () => {
 		await allure.tags(...sharedTags);
 
 		await allure.step('Should return a user object', async () => {
-			const user = await runEffect(
+			const user = await Effect.runPromise(
 				service.createLocalUser('Test User', 'testuser', 'test@example.com', 'password')
 			);
 			expect(user.username).toBe('testuser');
@@ -186,7 +180,7 @@ describe(parentSuiteName, async () => {
 		await allure.tags(...sharedTags);
 
 		await allure.step('Should return a user object', async () => {
-			const user = await runEffect(
+			const user = await Effect.runPromise(
 				service.createOAuthUser(
 					{ ...fakeUser, updatedAt: NOW.toISOString(), createdAt: NOW.toISOString() },
 					{ provider: 'github', providerUserId: '123' }
@@ -203,7 +197,7 @@ describe(parentSuiteName, async () => {
 		await allure.tags(...sharedTags);
 
 		await allure.step('Should return the user password hash', async () => {
-			const hash = await runEffect(service.getUserPasswordHash('user-id'));
+			const hash = await Effect.runPromise(service.getUserPasswordHash('user-id'));
 			expect(hash).toBe(fakeUser.password);
 		});
 	});
@@ -211,12 +205,14 @@ describe(parentSuiteName, async () => {
 	[
 		{
 			input: 'notfound',
+			expectedCause: 'User not found',
 		},
 		{
 			input: 'user-id',
+			expectedCause: 'User has no password',
 		},
-	].forEach(({ input }) => {
-		test('User Module - getUserPasswordHash fails if user not found', async () => {
+	].forEach(({ input, expectedCause }) => {
+		test('User Module - getUserPasswordHash fails for missing password data', async () => {
 			await allure.parentSuite(parentSuiteName);
 			await allure.suite(localSuiteName);
 			await allure.subSuite('getUserPasswordHash Tests');
@@ -226,22 +222,28 @@ describe(parentSuiteName, async () => {
 
 			const userToolsNoPass = {
 				...userTools,
-				getUserById: async () => ({ ...fakeUser, password: null }),
+				getUserById: async (id: string) =>
+					id === 'user-id' ? { ...fakeUser, password: null } : undefined,
 			};
 			const config = { ...userConfig, userTools: userToolsNoPass };
-			// @ts-expect-error mock
-			const serviceNoPass = await Effect.runPromise(User(config));
+			const serviceNoPassLayer = UserService.Make(config).pipe(
+				Layer.provide(Layer.merge(passwordServiceLayer, sessionServiceLayer))
+			);
+			const serviceNoPass = await Effect.runPromise(
+				UserService.pipe(Effect.provide(serviceNoPassLayer))
+			);
 
 			await allure.step('Should throw an error', async () => {
-				let err: any;
+				let err: unknown;
 				try {
-					await runEffect(serviceNoPass.getUserPasswordHash(input));
+					await Effect.runPromise(serviceNoPass.getUserPasswordHash(input));
 				} catch (e) {
 					err = e;
 				}
-				expect(JSON.stringify(err)).toMatch(
-					'{"_id":"FiberFailure","cause":{"_id":"Cause","_tag":"Fail","failure":{"cause":"User has no password","_tag":"UserError"}}}'
-				);
+				expect(err).toMatchObject({
+					cause: expectedCause,
+					_tag: expect.stringContaining('UserError'),
+				});
 			});
 		});
 	});
@@ -266,7 +268,7 @@ describe(parentSuiteName, async () => {
 			await allure.parameter('expected', String(expected));
 
 			await allure.step(`Should return ${expected}`, async () => {
-				const result = await runEffect(service.getUserFromEmail(input));
+				const result = await Effect.runPromise(service.getUserFromEmail(input));
 				expect(result?.email).toBe(expected ? input : undefined);
 			});
 		});
@@ -279,8 +281,11 @@ describe(parentSuiteName, async () => {
 		await allure.tags(...sharedTags);
 
 		await allure.step('Should return logged out session', async () => {
-			// @ts-expect-error - mocked type
-			const result = await runEffect(service.getUserData({ cookies: { get: () => undefined } }));
+			const result = await Effect.runPromise(
+				service.getUserData({ cookies: { get: () => undefined } } as unknown as Parameters<
+					typeof service.getUserData
+				>[0])
+			);
 			expect(result.isLoggedIn).toBe(false);
 			expect(result.user).toBe(null);
 			expect(result.permissionLevel).toBe('unknown');
@@ -294,9 +299,10 @@ describe(parentSuiteName, async () => {
 		await allure.tags(...sharedTags);
 
 		await allure.step('Should return logged in session', async () => {
-			const result = await runEffect(
-				// @ts-expect-error - mocked type
-				service.getUserData({ cookies: { get: () => ({ value: 'valid-session-token' }) } })
+			const result = await Effect.runPromise(
+				service.getUserData({
+					cookies: { get: () => ({ value: 'valid-session-token' }) },
+				} as unknown as Parameters<typeof service.getUserData>[0])
 			);
 			expect(result.isLoggedIn).toBe(true);
 			expect(result.user).toBeTruthy();
@@ -318,11 +324,10 @@ describe(parentSuiteName, async () => {
 					cookieDeleted = true;
 				},
 			},
-		};
+		} as unknown as Parameters<typeof service.getUserData>[0];
 
 		await allure.step('Should return logged out session and delete cookie', async () => {
-			// @ts-expect-error - mocked type
-			const result = await runEffect(service.getUserData(context));
+			const result = await Effect.runPromise(service.getUserData(context));
 			expect(result.isLoggedIn).toBe(false);
 			expect(result.user).toBe(null);
 			expect(result.permissionLevel).toBe('unknown');
@@ -340,7 +345,7 @@ describe(parentSuiteName, async () => {
 
 		await allure.step('Should return correct permission level', async () => {
 			// @ts-expect-error - mocked type
-			const level = await runEffect(service.getUserPermissionLevel(userData));
+			const level = await Effect.runPromise(service.getUserPermissionLevel(userData));
 			expect(level).toBe(UserPermissionLevel.admin);
 		});
 	});
@@ -369,7 +374,7 @@ describe(parentSuiteName, async () => {
 
 			await allure.step(`Should return ${expected}`, async () => {
 				// @ts-expect-error - mocked type
-				const result = await runEffect(service.isUserAllowed(userData, requiredLevel));
+				const result = await Effect.runPromise(service.isUserAllowed(userData, requiredLevel));
 				expect(result).toBe(expected);
 			});
 		});

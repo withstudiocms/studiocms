@@ -1,12 +1,12 @@
-import { Effect } from '@withstudiocms/effect';
-import { useUserError } from '../errors.js';
+import { Effect } from 'effect';
+import { useUserError } from '../errors';
 import {
 	type AvailablePermissionRanks,
 	type CombinedUserData,
 	UserPermissionLevel,
 	type UserSessionData,
-} from '../types.js';
-import { CheckIfUnsafe } from './unsafeCheck.js';
+} from '../types';
+import { CheckIfUnsafe } from './unsafeCheck';
 
 /**
  * Verifies that the provided username meets the required length constraints.
@@ -62,7 +62,7 @@ export const verifyUsernameSafe = (username: string) =>
 			return 'Username should not be a commonly used unsafe username (admin, root, etc.)' as string;
 		}
 		return undefined;
-	}).pipe(Effect.provide(CheckIfUnsafe.Default));
+	});
 
 /**
  * Returns a default user session wrapped in an Effect.
@@ -80,6 +80,13 @@ export const getDefaultUserSession = Effect.fn(() =>
 	} as UserSessionData)
 );
 
+/**
+ * Normalizes the given permission rank to one of the available permission ranks.
+ * If the provided value does not match any known rank, it defaults to 'unknown'.
+ *
+ * @param v - The value to normalize.
+ * @returns The normalized permission rank.
+ */
 const normalizeRank = (v: unknown): AvailablePermissionRanks => {
 	switch (v) {
 		case 'owner':
