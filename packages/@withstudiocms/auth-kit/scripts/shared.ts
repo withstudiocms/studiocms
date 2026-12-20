@@ -62,7 +62,7 @@ export class ListGenerator {
 		return `// Generated on ${timestamp}
 // Source: ${this.sourceUrl}
 
-export const list = new Set<String>([${lines.map((username) => `  "${username}"`).join(',\n')}]);
+export const list = new Set<String>([${lines.map((line) => `  "${JSON.stringify(line)}"`).join(',\n')}]);
 export default list;
 
 ${this.extraStubCode ?? ''}`;
