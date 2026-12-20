@@ -1,96 +1,151 @@
-import { Data, Effect, Schema } from '@withstudiocms/effect';
-import { DBClientLive } from '../../context.js';
-import { createTwoFilesPatch, diffHTML } from '../../lib/diff.js';
-import { StudioCMSDiffTracking, StudioCMSPageData } from '../../tables.js';
-import type { diffItem, diffReturn, tsPageDataSelect } from '../../types.js';
-import { SDKParsers } from '../util/parsers.js';
+import type { Diff2HtmlConfig } from 'diff2html';
+import { Context, Effect, Layer, Schema } from 'effect';
+import type { CacheService } from 'effectify/cache';
+import type { DeleteResult } from 'kysely';
+import { DBClientLive, type SDKDefaults, type StorageManagerResolver } from '../context';
+import { StudioCMSSDKError } from '../errors';
+import { createTwoFilesPatch, diffHTML } from '../lib/diff';
+import { StudioCMSDiffTracking, StudioCMSPageData } from '../tables';
+import type { diffItem, diffReturn, tsPageDataSelect } from '../types';
+import { SDKUtilModule } from './util';
 
 /**
- * DiffTrackingError
- *
- * Represents an error specific to the Diff Tracking module.
- *
- * This error extends from `Data.TaggedError` with the tag `'DiffTrackingError'`
- * and includes a `message` property to provide additional context about the issue.
- *
- * @example
- * ```typescript
- * throw new DiffTrackingError({ message: 'Diff entry not found' });
- * ```
- *
- * @property message - A descriptive message providing context about the error.
+ * Module for managing diff tracking in the StudioCMS SDK.
  */
-export class DiffTrackingError extends Data.TaggedError('DiffTrackingError')<{ message: string }> {}
+export interface DiffTrackingModule {
+	/**
+	 * Inserts a new diff tracking record into the database.
+	 *
+	 * @param userId - The ID of the user making the change.
+	 * @param pageId - The ID of the page being changed.
+	 * @param data - An object containing the start and end content and metadata.
+	 * @param diffLength - The maximum number of diffs to retain for the page.
+	 * @returns The inserted diff tracking record with parsed metadata.
+	 */
+	insert: (
+		userId: string,
+		pageId: string,
+		data: {
+			content: {
+				start: string;
+				end: string;
+			};
+			metaData: {
+				start: Partial<tsPageDataSelect>;
+				end: Partial<tsPageDataSelect>;
+			};
+		},
+		diffLength: number
+	) => Effect.Effect<diffReturn, StudioCMSSDKError, never>;
+	/**
+	 * Clears all diff tracking records for a given page ID.
+	 *
+	 * @param pageId - The ID of the page to clear diff tracking records for.
+	 * @returns The number of rows affected by the delete operation.
+	 */
+	clear: (input: string) => Effect.Effect<DeleteResult[], StudioCMSSDKError, never>;
+	/**
+	 * Reverts the page data and/or content to the state represented by the specified diff ID.
+	 *
+	 * @param id - The ID of the diff tracking record to revert to.
+	 * @param type - The type of revert operation: 'content', 'data', or 'both'.
+	 * @returns The reverted diff tracking record with parsed metadata.
+	 */
+	revertToDiff: (
+		id: string,
+		type: 'content' | 'data' | 'both'
+	) => Effect.Effect<diffReturn, StudioCMSSDKError, never>;
+	/**
+	 * Utility functions for retrieving diff tracking records.
+	 */
+	get: {
+		/**
+		 * Retrieves all diff tracking records for a given page ID.
+		 */
+		byPageId: {
+			/**
+			 * Retrieves all diff tracking records for a given page ID.
+			 */
+			all: (pageId: string) => Effect.Effect<diffReturn[], StudioCMSSDKError, never>;
+			/**
+			 * Retrieves the latest `count` diff tracking records for a given page ID.
+			 */
+			latest: (
+				pageId: string,
+				count: number
+			) => Effect.Effect<diffReturn[], StudioCMSSDKError, never>;
+		};
+		/**
+		 * Retrieves all diff tracking records for a given user ID.
+		 */
+		byUserId: {
+			/**
+			 * Retrieves all diff tracking records for a given user ID.
+			 */
+			all: (userId: string) => Effect.Effect<diffReturn[], StudioCMSSDKError, never>;
+			/**
+			 * Retrieves the latest `count` diff tracking records for a given user ID.
+			 */
+			latest: (
+				userId: string,
+				count: number
+			) => Effect.Effect<diffReturn[], StudioCMSSDKError, never>;
+		};
+		/**
+		 * Retrieves a single diff tracking record by its ID.
+		 */
+		single: (diffId: string) => Effect.Effect<diffReturn | undefined, StudioCMSSDKError, never>;
+	};
+	/**
+	 * Utility functions for diff tracking.
+	 */
+	utils: {
+		/**
+		 * Compares two metadata objects and returns the differences.
+		 *
+		 * @param obj1 - The first metadata object to compare.
+		 * @param obj2 - The second metadata object to compare.
+		 * @returns An array of differences, each containing the label, previous value, and current value.
+		 */
+		getMetaDataDifferences: <T extends Record<string, unknown>>(
+			obj1: T,
+			obj2: T
+		) => Effect.Effect<
+			{
+				label: string;
+				previous: unknown;
+				current: unknown;
+			}[],
+			never,
+			never
+		>;
+		/**
+		 * Generates the HTML representation of a unified diff string.
+		 *
+		 * @param diff - The unified diff string to convert to HTML.
+		 * @returns The HTML representation of the diff.
+		 */
+		getDiffHTML: (
+			diff: string,
+			options?: Diff2HtmlConfig | undefined
+		) => Effect.Effect<string, StudioCMSSDKError, never>;
+	};
+}
 
 /**
- * SDKDiffTrackingModule
- *
- * Effect-based module that provides diff-tracking persistence and utilities for StudioCMS pages.
- *
- * Overview
- * - Exposes a diffTracking API for creating, querying, reverting and clearing page diffs.
- * - Built on top of an Effect runtime and a database client layer with schema codecs/encoders.
- * - Uses unified diffs (created via createTwoFilesPatch), persists them to the StudioCMSDiffTracking table,
- *   and post-processes records with a `fixDiff` parser to attach parsed metadata/structures.
- *
- * Public API (returned object)
- * - insert(userId, pageId, data, diffLength): Effect
- *   Creates a unified diff between data.content.start and data.content.end, persists a new diff record,
- *   enforces a maximum number of diffs per page (diffLength) by removing oldest entries, and returns
- *   the stored diff record after parsing (via fixDiff).
- *
- * - clear(pageId): Effect
- *   Deletes all diff tracking records for the provided pageId.
- *
- * - get
- *   - byPageId.all(pageId): Effect
- *     Returns all diffs for the page (ordered by timestamp ascending) with parsed metadata.
- *   - byPageId.latest(pageId, count): Effect
- *     Returns the latest `count` diffs for the page (after parsing).
- *   - byUserId.all(userId): Effect
- *     Returns all diffs authored by the user with parsed metadata.
- *   - byUserId.latest(userId, count): Effect
- *     Returns the latest `count` diffs authored by the user.
- *   - single(diffId): Effect
- *     Returns a single diff by id with parsed metadata, or undefined if not found.
- *
- * - revertToDiff(id, type): Effect
- *   Reverts a page to the state represented by the diff with the given id. `type` controls what is reverted:
- *   'content' | 'data' | 'both'.
- *   Behavior:
- *     - Validates that the diff entry exists; fails with DiffTrackingError if not found.
- *     - When reverting data, decodes/encodes page metadata with configured schemas and updates StudioCMSPageData.
- *       If required IDs are missing in metadata, fails with DiffTrackingError.
- *     - When reverting content, writes the saved pageContentStart back to StudioCMSPageContent.
- *     - Deletes all diffs that were created after the reverted diff to preserve a linear history.
- *     - Returns the reverted diff entry after parsing.
- *
- * - utils
- *   - getMetaDataDifferences(obj1, obj2): Effect
- *     Compares two metadata objects and returns an array of differences:
- *     { label: string, previous: unknown, current: unknown }.
- *     Ignores a small set of blacklisted fields (publishedAt, updatedAt, authorId, contributorIds),
- *     maps known metadata keys to friendly labels, and performs array-aware comparison to avoid
- *     spurious diffs for deeply-equal arrays.
- *   - getDiffHTML(diff: string): string
- *     Converts a unified diff string into an HTML representation for display.
- *
- * Implementation notes
- * - Database interactions use withCodec/withEncoder wrappers to validate/encode inputs and decode outputs.
- * - insert generates a new UUID for the diff id using crypto.randomUUID().
- * - Query ordering for lists is ascending by timestamp; "latest" helpers slice results accordingly.
- * - All public functions return Effect-based values; callers must run/interpret these via the project's Effect runtime.
- *
- * Error handling
- * - Domain errors (e.g. missing diff entry or invalid metadata for revert) are signaled with DiffTrackingError.
- * - Database errors and codec/schema errors are propagated as failures of the returned Effects.
- *
- * Concurrency and retention
- * - insert enforces retention by deleting the oldest diffs when the per-page count would exceed diffLength.
- * - revertToDiff prunes any diffs that occurred after the reverted entry to maintain a consistent history.
+ * Creates the DiffTrackingModule with the necessary dependencies.
  */
-export const SDKDiffTrackingModule = Effect.gen(function* () {
-	const [{ withCodec, withEncoder }, { fixDiff }] = yield* Effect.all([DBClientLive, SDKParsers]);
+const makeDiffTrackingModule: Effect.Effect<
+	DiffTrackingModule,
+	never,
+	DBClientLive | SDKUtilModule
+> = Effect.gen(function* () {
+	const [
+		{ withCodec, withEncoder },
+		{
+			Parsers: { fixDiff },
+		},
+	] = yield* Effect.all([DBClientLive, SDKUtilModule]);
 
 	// ==================================================
 	// DB Operations
@@ -306,7 +361,8 @@ export const SDKDiffTrackingModule = Effect.gen(function* () {
 						timestamp: new Date().toISOString(),
 					})
 				),
-				Effect.flatMap((insertedDiff) => fixDiff(insertedDiff as diffItem))
+				Effect.flatMap((insertedDiff) => fixDiff(insertedDiff as diffItem)),
+				Effect.catch((cause) => new StudioCMSSDKError(cause))
 			)
 	);
 
@@ -374,59 +430,62 @@ export const SDKDiffTrackingModule = Effect.gen(function* () {
 	 * @param type - The type of revert to perform (content, data, or both).
 	 * @returns The reverted diff tracking record with parsed metadata.
 	 */
-	const _revertToDiff = Effect.fn(function* (id: string, type: 'content' | 'data' | 'both') {
-		// Get the diff entry by ID
-		const diffEntry = yield* _selectDiffById(id);
+	const _revertToDiff = Effect.fn(
+		function* (id: string, type: 'content' | 'data' | 'both') {
+			// Get the diff entry by ID
+			const diffEntry = yield* _selectDiffById(id);
 
-		// If not found, fail with an error
-		if (!diffEntry) {
-			return yield* new DiffTrackingError({ message: 'Diff entry not found' });
-		}
-
-		// Determine what to revert based on the type
-		const shouldRevertData = type === 'data' || type === 'both';
-		const shouldRevertContent = type === 'content' || type === 'both';
-
-		// Revert the content if needed
-		if (shouldRevertData) {
-			// Parse the page metadata
-			const pageData = diffEntry.pageMetaData as diffReturn['pageMetaData'];
-
-			// Ensure valid IDs are present
-			if (!pageData.end.id || !pageData.start.id) {
-				return yield* new DiffTrackingError({ message: 'Invalid page metadata for revert' });
+			// If not found, fail with an error
+			if (!diffEntry) {
+				return yield* new StudioCMSSDKError({ message: 'Diff entry not found' });
 			}
 
-			// Update the page data to the start state
-			yield* Schema.encode(StudioCMSPageData.Select)(pageData.start).pipe(
-				Effect.flatMap(Schema.decode(StudioCMSPageData.Update)),
-				Effect.flatMap(_setPageData)
-			);
-		}
+			// Determine what to revert based on the type
+			const shouldRevertData = type === 'data' || type === 'both';
+			const shouldRevertContent = type === 'content' || type === 'both';
 
-		// Revert the content if needed
-		if (shouldRevertContent) {
-			yield* _setPageContent({
-				content: diffEntry.pageContentStart,
-				contentId: diffEntry.pageId,
-			});
-		}
+			// Revert the content if needed
+			if (shouldRevertData) {
+				// Parse the page metadata
+				const pageData = diffEntry.pageMetaData as diffReturn['pageMetaData'];
 
-		// Get all diffs for the page to determine which diffs to delete
-		const allDiffs = yield* _selectDiffByPageId(diffEntry.pageId);
+				// Ensure valid IDs are present
+				if (!pageData.end.id || !pageData.start.id) {
+					return yield* new StudioCMSSDKError({ message: 'Invalid page metadata for revert' });
+				}
 
-		// Find the index of the current diff
-		const diffIndex = allDiffs.findIndex((d) => d.id === id);
+				// Update the page data to the start state
+				yield* Schema.encodeEffect(StudioCMSPageData.Select)(pageData.start).pipe(
+					Effect.flatMap(Schema.decodeEffect(StudioCMSPageData.Update)),
+					Effect.flatMap(_setPageData)
+				);
+			}
 
-		// Delete all diffs that came after this one
-		for (let i = diffIndex + 1; i < allDiffs.length; i++) {
-			const diffToDelete = allDiffs[i];
-			yield* _deleteDiffById(diffToDelete.id);
-		}
+			// Revert the content if needed
+			if (shouldRevertContent) {
+				yield* _setPageContent({
+					content: diffEntry.pageContentStart,
+					contentId: diffEntry.pageId,
+				});
+			}
 
-		// Return the reverted diff entry with parsed metadata
-		return yield* fixDiff(diffEntry as diffItem);
-	});
+			// Get all diffs for the page to determine which diffs to delete
+			const allDiffs = yield* _selectDiffByPageId(diffEntry.pageId);
+
+			// Find the index of the current diff
+			const diffIndex = allDiffs.findIndex((d) => d.id === id);
+
+			// Delete all diffs that came after this one
+			for (let i = diffIndex + 1; i < allDiffs.length; i++) {
+				const diffToDelete = allDiffs[i];
+				yield* _deleteDiffById(diffToDelete.id);
+			}
+
+			// Return the reverted diff entry with parsed metadata
+			return yield* fixDiff(diffEntry as diffItem);
+		},
+		Effect.catch((cause) => new StudioCMSSDKError(cause))
+	);
 
 	/**
 	 * Compares two metadata objects and returns the differences.
@@ -491,96 +550,51 @@ export const SDKDiffTrackingModule = Effect.gen(function* () {
 	});
 
 	return {
-		/**
-		 * Inserts a new diff tracking record into the database.
-		 *
-		 * @param userId - The ID of the user making the change.
-		 * @param pageId - The ID of the page being changed.
-		 * @param data - An object containing the start and end content and metadata.
-		 * @param diffLength - The maximum number of diffs to retain for the page.
-		 * @returns The inserted diff tracking record with parsed metadata.
-		 */
 		insert: _insert,
-
-		/**
-		 * Clears all diff tracking records for a given page ID.
-		 *
-		 * @param pageId - The ID of the page to clear diff tracking records for.
-		 * @returns The number of rows affected by the delete operation.
-		 */
-		clear: clearPageDiffs,
-
-		/**
-		 * Utility functions for retrieving diff tracking records.
-		 */
-		get: {
-			/**
-			 * Retrieves all diff tracking records for a given page ID.
-			 */
-			byPageId: {
-				/**
-				 * Retrieves all diff tracking records for a given page ID.
-				 */
-				all: _getByPageIdAll,
-
-				/**
-				 * Retrieves the latest `count` diff tracking records for a given page ID.
-				 */
-				latest: _getByPageIdLatest,
-			},
-
-			/**
-			 * Retrieves all diff tracking records for a given user ID.
-			 */
-			byUserId: {
-				/**
-				 * Retrieves all diff tracking records for a given user ID.
-				 */
-				all: _getByUserIdAll,
-
-				/**
-				 * Retrieves the latest `count` diff tracking records for a given user ID.
-				 */
-				latest: _getByUserIdLatest,
-			},
-
-			/**
-			 * Retrieves a single diff tracking record by its ID.
-			 */
-			single: _getSingleDiffById,
-		},
-
-		/**
-		 * Reverts the page data and/or content to the state represented by the specified diff ID.
-		 *
-		 * @param id - The ID of the diff tracking record to revert to.
-		 * @param type - The type of revert operation: 'content', 'data', or 'both'.
-		 * @returns The reverted diff tracking record with parsed metadata.
-		 */
+		clear: (input) =>
+			clearPageDiffs(input).pipe(Effect.catch((cause) => new StudioCMSSDKError(cause))),
 		revertToDiff: _revertToDiff,
-
-		/**
-		 * Utility functions for diff tracking.
-		 */
+		get: {
+			byPageId: {
+				all: (input) =>
+					_getByPageIdAll(input).pipe(Effect.catch((cause) => new StudioCMSSDKError(cause))),
+				latest: (pageId: string, count: number) =>
+					_getByPageIdLatest(pageId, count).pipe(
+						Effect.catch((cause) => new StudioCMSSDKError(cause))
+					),
+			},
+			byUserId: {
+				all: (input) =>
+					_getByUserIdAll(input).pipe(Effect.catch((cause) => new StudioCMSSDKError(cause))),
+				latest: (input, count) =>
+					_getByUserIdLatest(input, count).pipe(
+						Effect.catch((cause) => new StudioCMSSDKError(cause))
+					),
+			},
+			single: (input) =>
+				_getSingleDiffById(input).pipe(Effect.catch((cause) => new StudioCMSSDKError(cause))),
+		},
 		utils: {
-			/**
-			 * Compares two metadata objects and returns the differences.
-			 *
-			 * @param obj1 - The first metadata object to compare.
-			 * @param obj2 - The second metadata object to compare.
-			 * @returns An array of differences, each containing the label, previous value, and current value.
-			 */
 			getMetaDataDifferences: _getMetaDataDifferences,
-
-			/**
-			 * Generates the HTML representation of a unified diff string.
-			 *
-			 * @param diff - The unified diff string to convert to HTML.
-			 * @returns The HTML representation of the diff.
-			 */
 			getDiffHTML: diffHTML,
 		},
 	};
 });
 
-export default SDKDiffTrackingModule;
+/**
+ * SDKDiffTracking class provides a static Make method to create a Layer for the DiffTrackingModule.
+ */
+export class SDKDiffTracking extends Context.Service<SDKDiffTracking, DiffTrackingModule>()(
+	'SDKDiffTracking'
+) {
+	/**
+	 * Creates a Layer for the DiffTrackingModule with the provided dependencies.
+	 */
+	static Make = (
+		deps: Layer.Layer<
+			SDKUtilModule,
+			StudioCMSSDKError,
+			DBClientLive | CacheService | SDKDefaults | StorageManagerResolver
+		>
+	) => Layer.effect(this, makeDiffTrackingModule).pipe(Layer.provide(deps));
+}

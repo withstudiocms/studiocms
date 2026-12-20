@@ -1,8 +1,9 @@
-import { Effect, pipe, Schema } from '@withstudiocms/effect';
-import { DBCallbackFailure } from '@withstudiocms/kysely/client';
-import CacheService from '../../cache.js';
-import { cacheTags } from '../../consts.js';
-import { DBClientLive } from '../../context.js';
+import { Context, Effect, Layer, pipe, Schema } from 'effect';
+import { CacheService } from 'effectify/cache';
+import type { Merge } from 'effectify/merge';
+import { cacheTags } from '../consts';
+import { DBClientLive, type SDKDefaults, type StorageManagerResolver } from '../context';
+import { KillSwitch, StudioCMSSDKError } from '../errors';
 import {
 	StudioCMSDiffTracking,
 	StudioCMSPageContent,
@@ -11,103 +12,232 @@ import {
 	StudioCMSPageDataTags,
 	StudioCMSPageFolderStructure,
 	StudioCMSPermissions,
-} from '../../tables.js';
-import type { CombinedInsertContent, tsPageDataCategories, tsPageDataTags } from '../../types.js';
-import SDKClearModule from '../clear/index.js';
-import SDKGetModule from '../get/index.js';
-import SDKUpdateModule from '../update/index.js';
-import { SDKGenerators } from '../util/generators.js';
+} from '../tables';
+import type {
+	CombinedInsertContent,
+	CombinedPageData,
+	MultiPageInsert,
+	OptionalId,
+	tsPageDataCategories,
+	tsPageDataTags,
+} from '../types';
+import { SDKClearModule } from './clear';
+import { SDKGetModule } from './get';
+import { SDKUpdateModule } from './update';
+import { SDKUtilModule } from './util';
 
 /**
- * Represents the data required to insert a new page.
+ * Post module interface for the StudioCMS SDK.
  */
-export interface PageInsert {
-	pageData: OptionalId<string, (typeof StudioCMSPageData)['Insert']['Type']>;
-	pageContent: CombinedInsertContent;
+export interface PostModule {
+	/**
+	 * Database entry point for page-related operations.
+	 */
+	databaseEntry: {
+		/**
+		 * Inserts a new page along with its content into the database.
+		 *
+		 * @param pageData - The data for the new page, excluding the ID.
+		 * @param pageContent - The content for the new page.
+		 * @returns An effect that resolves to an object containing the IDs of the newly inserted page data and content.
+		 */
+		pages: (
+			pageData: OptionalId<string, (typeof StudioCMSPageData)['Insert']['Type']>,
+			pageContent: CombinedInsertContent
+		) => Effect.Effect<
+			{
+				pageData: {
+					readonly id: string;
+				};
+				pageContent: {
+					readonly id: string;
+				};
+			},
+			StudioCMSSDKError,
+			never
+		>;
+		/**
+		 * Inserts a new page content entry into the database.
+		 *
+		 * @param data - The page content data to be inserted.
+		 * @returns An effect that resolves to the ID of the newly inserted page content.
+		 */
+		pageContent: (input: typeof StudioCMSPageContent.Insert.Type) => Effect.Effect<
+			{
+				readonly id: string;
+			},
+			StudioCMSSDKError,
+			never
+		>;
+		/**
+		 * Inserts a new page data tag into the database.
+		 *
+		 * @param tag - The tag data to be inserted.
+		 * @returns An effect that resolves to the ID of the newly inserted tag.
+		 */
+		tags: (tag: OptionalId<number, tsPageDataTags['Insert']['Type']>) => Effect.Effect<
+			{
+				readonly id: number;
+			},
+			StudioCMSSDKError,
+			never
+		>;
+		/**
+		 * Inserts a new page data category into the database.
+		 *
+		 * @param category - The category data to be inserted.
+		 * @returns An effect that resolves to the ID of the newly inserted category.
+		 */
+		categories: (
+			category: OptionalId<number, tsPageDataCategories['Insert']['Type']>
+		) => Effect.Effect<
+			{
+				readonly id: number;
+			},
+			StudioCMSSDKError,
+			never
+		>;
+		/**
+		 * Inserts a new permission entry for a user into the database.
+		 *
+		 * @param userId - The ID of the user for whom the permission is to be created.
+		 * @param rank - The rank of the permission to be assigned.
+		 * @returns An effect that resolves to the newly inserted permission entry.
+		 */
+		permissions: (
+			userId: string,
+			rank: (typeof StudioCMSPermissions.Insert.Type)['rank']
+		) => Effect.Effect<typeof StudioCMSPermissions.Select.Type, StudioCMSSDKError, never>;
+		/**
+		 * Inserts a new diff tracking entry into the database.
+		 *
+		 * @param data - The diff tracking data to be inserted.
+		 * @returns An effect that resolves to the newly inserted diff tracking entry.
+		 */
+		diffTracking: (
+			data: OptionalId<string, (typeof StudioCMSDiffTracking)['Insert']['Type']>
+		) => Effect.Effect<(typeof StudioCMSDiffTracking)['Select']['Type'], StudioCMSSDKError, never>;
+		/**
+		 * Inserts a new folder structure entry into the database.
+		 *
+		 * @param data - The folder structure data to be inserted.
+		 * @returns An effect that resolves to the newly inserted folder structure entry.
+		 */
+		folder: (
+			data: OptionalId<string, (typeof StudioCMSPageFolderStructure)['Insert']['Type']>
+		) => Effect.Effect<
+			(typeof StudioCMSPageFolderStructure)['Select']['Type'],
+			StudioCMSSDKError,
+			never
+		>;
+	};
+	/**
+	 * Database entries point for batch operations.
+	 */
+	databaseEntries: {
+		/**
+		 * Inserts an array of new page data tags into the database.
+		 *
+		 * @param tags - The array of tag data to be inserted.
+		 * @returns An effect that resolves to an array of IDs of the newly inserted tags.
+		 */
+		tags: (tags: OptionalId<number, tsPageDataTags['Insert']['Type']>[]) => Effect.Effect<
+			{
+				readonly id: number;
+			}[],
+			StudioCMSSDKError,
+			never
+		>;
+		/**
+		 * Inserts an array of new page data categories into the database.
+		 *
+		 * @param categories - The array of category data to be inserted.
+		 * @returns An effect that resolves to an array of IDs of the newly inserted categories.
+		 */
+		categories: (
+			categories: OptionalId<number, tsPageDataCategories['Insert']['Type']>[]
+		) => Effect.Effect<
+			{
+				readonly id: number;
+			}[],
+			StudioCMSSDKError,
+			never
+		>;
+		/**
+		 * Inserts an array of new permissions into the database.
+		 *
+		 * @param permissions - The array of permission data to be inserted.
+		 * @returns An effect that resolves to an array of newly inserted permission entries.
+		 */
+		permissions: (
+			permissions: { userId: string; rank: (typeof StudioCMSPermissions.Insert.Type)['rank'] }[]
+		) => Effect.Effect<(typeof StudioCMSPermissions.Select.Type)[], StudioCMSSDKError, never>;
+		/**
+		 * Inserts an array of new pages along with their content into the database.
+		 *
+		 * @param data - An array of PageInsert objects containing page data and content.
+		 * @returns An effect that resolves to an array of objects containing the IDs of the newly inserted page data and content for each page.
+		 */
+		pages: (pages: MultiPageInsert) => Effect.Effect<
+			{
+				pageData: {
+					readonly id: string;
+				};
+				pageContent: {
+					readonly id: string;
+				};
+			}[],
+			StudioCMSSDKError,
+			never
+		>;
+	};
+	/**
+	 * Inserts a new folder structure entry into the database, ensuring it has an ID.
+	 *
+	 * @param data - The folder structure data to be inserted.
+	 * @returns An effect that resolves to the newly inserted folder structure entry.
+	 */
+	folder: (
+		data: OptionalId<string, (typeof StudioCMSPageFolderStructure)['Insert']['Type']>
+	) => Effect.Effect<typeof StudioCMSPageFolderStructure.Insert.Type, StudioCMSSDKError, never>;
+	/**
+	 * Inserts a new page along with its content into the database.
+	 *
+	 * @param pageData - The data for the new page, excluding the ID.
+	 * @param pageContent - The content for the new page.
+	 * @returns An effect that resolves to the newly inserted page data.
+	 */
+	page: (input: {
+		pageData: OptionalId<string, (typeof StudioCMSPageData)['Insert']['Type']>;
+		pageContent: CombinedInsertContent;
+	}) => Effect.Effect<CombinedPageData | undefined, StudioCMSSDKError, never>;
 }
 
 /**
- * Represents an array of PageInsert objects.
+ * Creates the SDK post module with all necessary database operations.
  */
-export type MultiPageInsert = PageInsert[];
-
-/**
- * Utility type to make the 'id' property optional in a given type T.
- *
- * @template IDType - The type of the 'id' property.
- * @template T - The original type containing the 'id' property.
- */
-export type OptionalId<IDType, T> = Omit<T, 'id'> & { id?: IDType };
-
-/**
- * Error class representing an existing permission for a user.
- */
-export class PermissionExistsError {
-	readonly _tag = 'PermissionExistsError';
-}
-
-/**
- * SDKPostModule
- *
- * Effect generator that builds and returns the post/page-related SDK surface for database
- * insert operations and related helpers. This module wires together database client and
- * auxiliary services (clear/update/get/generator/cache) and exposes both single- and
- * batch-oriented insertion APIs plus higher-level "main" operations that also trigger
- * cache invalidation and UI updates.
- *
- * Remarks
- * - The generator yields the following dependencies: DBClientLive, SDKClearModule,
- *   SDKUpdateModule, SDKGetModule, SDKGenerators, CacheService.
- * - Low-level DB insert wrappers are created with `withCodec` and perform SQL operations
- *   against tables such as StudioCMSPageData, StudioCMSPageContent, StudioCMSPageDataTags,
- *   StudioCMSPageDataCategories, StudioCMSPermissions, StudioCMSDiffTracking,
- *   StudioCMSPageFolderStructure.
- * - Helpers use Effect primitives (pipe, flatMap, tap, all, catchTag, succeed, fail)
- *   and utilities such as `crypto.randomUUID()` and a numeric id generator
- *   (`generateRandomIDNumber`) to ensure IDs when not provided.
- * - Cache invalidation is performed via `invalidateTags(cacheTags.pages)` and certain
- *   operations also call `clear.*` and `update.*` to refresh derived state such as
- *   folder lists/trees.
- * - Duplicate permission insertion is guarded: attempting to insert a permission for a
- *   user that already exists results in a PermissionExistsError which is mapped to a
- *   DBCallbackFailure with a descriptive message.
- *
- * Exposed API (returned object)
- * - databaseEntry: object containing single-entry insert effects:
- *   - pages(pageData, pageContent): insert a page and its content (returns inserted ids)
- *   - pageContent(data): insert page content entry
- *   - tags(tag): insert a tag (ensures id)
- *   - categories(category): insert a category (ensures id)
- *   - permissions(userId, rank): insert a permission for a user (fails if already exists)
- *   - diffTracking(data): insert diff-tracking entry (ensures id)
- *   - folder(data): insert a folder structure entry (ensures id)
- * - databaseEntries: object containing batch insert effects:
- *   - tags(array): insert multiple tags
- *   - categories(array): insert multiple categories
- *   - permissions(array): insert multiple permissions
- *   - pages(array): insert multiple pages with content
- * - folder: higher-level folder insert that triggers update.folderList and update.folderTree
- * - page: higher-level page insert that clears folder caches, invalidates page cache tags,
- *   and returns the freshly-read page via GET.page.byId
- *
- * Errors
- * - DB operations propagate database-level errors from the SQL client.
- * - Permission insertion collides are translated to DBCallbackFailure with a human-friendly
- *   cause string.
- *
- * Returns
- * - An Effect that, when executed, yields the assembled API object described above.
- */
-export const SDKPostModule = Effect.gen(function* () {
-	const [{ withCodec }, clear, update, GET, { generateRandomIDNumber }, { invalidateTags }] =
-		yield* Effect.all([
-			DBClientLive,
-			SDKClearModule,
-			SDKUpdateModule,
-			SDKGetModule,
-			SDKGenerators,
-			CacheService,
-		]);
+const makeSdkPostModule: Effect.Effect<
+	PostModule,
+	never,
+	DBClientLive | SDKClearModule | SDKUpdateModule | SDKGetModule | SDKUtilModule | CacheService
+> = Effect.gen(function* () {
+	const [
+		{ withCodec },
+		clear,
+		update,
+		GET,
+		{
+			Generators: { generateRandomIDNumber },
+		},
+		{ invalidateTags },
+	] = yield* Effect.all([
+		DBClientLive,
+		SDKClearModule,
+		SDKUpdateModule,
+		SDKGetModule,
+		SDKUtilModule,
+		CacheService,
+	]);
 
 	// ==============================================
 	// DB Operations
@@ -363,7 +493,8 @@ export const SDKPostModule = Effect.gen(function* () {
 					})
 				),
 				Effect.tap(() => invalidateTags(cacheTags.pages))
-			)
+			),
+		Effect.catch((error) => new StudioCMSSDKError(error))
 	);
 
 	/**
@@ -405,7 +536,8 @@ export const SDKPostModule = Effect.gen(function* () {
 	const _insertNewTag = Effect.fn((tag: OptionalId<number, tsPageDataTags['Insert']['Type']>) =>
 		_pickIdOrGenerate(tag).pipe(
 			Effect.flatMap(_insertTagData),
-			Effect.tap(() => invalidateTags(cacheTags.tags))
+			Effect.tap(() => invalidateTags(cacheTags.tags)),
+			Effect.catch((error) => new StudioCMSSDKError(error))
 		)
 	);
 
@@ -430,7 +562,8 @@ export const SDKPostModule = Effect.gen(function* () {
 		(category: OptionalId<number, tsPageDataCategories['Insert']['Type']>) =>
 			_pickIdOrGenerate(category).pipe(
 				Effect.flatMap(_insertCategoryData),
-				Effect.tap(() => invalidateTags(cacheTags.categories))
+				Effect.tap(() => invalidateTags(cacheTags.categories)),
+				Effect.catch((error) => new StudioCMSSDKError(error))
 			)
 	);
 
@@ -456,16 +589,17 @@ export const SDKPostModule = Effect.gen(function* () {
 		(userId: string, rank: (typeof StudioCMSPermissions.Insert.Type)['rank']) =>
 			_getUserPermission(userId).pipe(
 				Effect.flatMap((exists) =>
-					exists ? Effect.fail(new PermissionExistsError()) : Effect.succeed({ user: userId, rank })
+					exists ? Effect.fail(new KillSwitch()) : Effect.succeed({ user: userId, rank })
 				),
 				Effect.flatMap((data) => _insertNewUserPermission(data)),
-				Effect.catchTag('PermissionExistsError', () =>
+				Effect.catchTag('KillSwitch', () =>
 					Effect.fail(
-						new DBCallbackFailure({
+						new StudioCMSSDKError({
 							cause: 'Permission for user already exists, Please update instead.',
 						})
 					)
-				)
+				),
+				Effect.catch((error) => new StudioCMSSDKError(error))
 			)
 	);
 
@@ -492,7 +626,8 @@ export const SDKPostModule = Effect.gen(function* () {
 				data.id
 					? Effect.succeed(data as typeof StudioCMSDiffTracking.Insert.Type)
 					: _randomUUIDString().pipe(Effect.map((id) => ({ id, ...data }))),
-				Effect.flatMap((dataWithId) => _insertNewDiffTracking(dataWithId))
+				Effect.flatMap((dataWithId) => _insertNewDiffTracking(dataWithId)),
+				Effect.catch((error) => new StudioCMSSDKError(error))
 			)
 	);
 
@@ -508,7 +643,8 @@ export const SDKPostModule = Effect.gen(function* () {
 				data.id
 					? Effect.succeed(data as typeof StudioCMSPageFolderStructure.Insert.Type)
 					: _randomUUIDString().pipe(Effect.map((id) => ({ id, ...data }))),
-				Effect.flatMap((dataWithId) => _insertNewFolder(dataWithId))
+				Effect.flatMap((dataWithId) => _insertNewFolder(dataWithId)),
+				Effect.catch((error) => new StudioCMSSDKError(error))
 			)
 	);
 
@@ -558,127 +694,44 @@ export const SDKPostModule = Effect.gen(function* () {
 	// Exposed API
 	// ==============================================
 
-	/**
-	 * Database entry point for page-related operations.
-	 */
-	const databaseEntry = {
-		/**
-		 * Inserts a new page along with its content into the database.
-		 *
-		 * @param pageData - The data for the new page, excluding the ID.
-		 * @param pageContent - The content for the new page.
-		 * @returns An effect that resolves to an object containing the IDs of the newly inserted page data and content.
-		 */
-		pages: _insertNewPageWithContent,
-
-		/**
-		 * Inserts a new page content entry into the database.
-		 *
-		 * @param data - The page content data to be inserted.
-		 * @returns An effect that resolves to the ID of the newly inserted page content.
-		 */
-		pageContent: _insertPageContent,
-
-		/**
-		 * Inserts a new page data tag into the database.
-		 *
-		 * @param tag - The tag data to be inserted.
-		 * @returns An effect that resolves to the ID of the newly inserted tag.
-		 */
-		tags: _insertNewTag,
-
-		/**
-		 * Inserts a new page data category into the database.
-		 *
-		 * @param category - The category data to be inserted.
-		 * @returns An effect that resolves to the ID of the newly inserted category.
-		 */
-		categories: _insertNewCategory,
-
-		/**
-		 * Inserts a new permission entry for a user into the database.
-		 *
-		 * @param userId - The ID of the user for whom the permission is to be created.
-		 * @param rank - The rank of the permission to be assigned.
-		 * @returns An effect that resolves to the newly inserted permission entry.
-		 */
-		permissions: _insertNewPermission,
-
-		/**
-		 * Inserts a new diff tracking entry into the database.
-		 *
-		 * @param data - The diff tracking data to be inserted.
-		 * @returns An effect that resolves to the newly inserted diff tracking entry.
-		 */
-		diffTracking: _insertDiffTracking,
-
-		/**
-		 * Inserts a new folder structure entry into the database.
-		 *
-		 * @param data - The folder structure data to be inserted.
-		 * @returns An effect that resolves to the newly inserted folder structure entry.
-		 */
-		folder: _insertFolder,
-	};
-
-	/**
-	 * Database entries point for batch operations.
-	 */
-	const databaseEntries = {
-		/**
-		 * Inserts an array of new page data tags into the database.
-		 *
-		 * @param tags - The array of tag data to be inserted.
-		 * @returns An effect that resolves to an array of IDs of the newly inserted tags.
-		 */
-		tags: _insertTagArray,
-
-		/**
-		 * Inserts an array of new page data categories into the database.
-		 *
-		 * @param categories - The array of category data to be inserted.
-		 * @returns An effect that resolves to an array of IDs of the newly inserted categories.
-		 */
-		categories: _insertCategoryArray,
-
-		/**
-		 * Inserts an array of new permissions into the database.
-		 *
-		 * @param permissions - The array of permission data to be inserted.
-		 * @returns An effect that resolves to an array of newly inserted permission entries.
-		 */
-		permissions: _insertPermissionArray,
-
-		/**
-		 * Inserts an array of new pages along with their content into the database.
-		 *
-		 * @param data - An array of PageInsert objects containing page data and content.
-		 * @returns An effect that resolves to an array of objects containing the IDs of the newly inserted page data and content for each page.
-		 */
-		pages: _insertPageWithContentArray,
-	};
-
 	return {
-		databaseEntry,
-		databaseEntries,
-
-		/**
-		 * Inserts a new folder structure entry into the database, ensuring it has an ID.
-		 *
-		 * @param data - The folder structure data to be inserted.
-		 * @returns An effect that resolves to the newly inserted folder structure entry.
-		 */
+		databaseEntry: {
+			pages: _insertNewPageWithContent,
+			pageContent: (input) =>
+				_insertPageContent(input).pipe(Effect.catch((error) => new StudioCMSSDKError(error))),
+			tags: _insertNewTag,
+			categories: _insertNewCategory,
+			permissions: _insertNewPermission,
+			diffTracking: _insertDiffTracking,
+			folder: _insertFolder,
+		},
+		databaseEntries: {
+			tags: _insertTagArray,
+			categories: _insertCategoryArray,
+			permissions: _insertPermissionArray,
+			pages: _insertPageWithContentArray,
+		},
 		folder: _mainInsertFolder,
-
-		/**
-		 * Inserts a new page along with its content into the database.
-		 *
-		 * @param pageData - The data for the new page, excluding the ID.
-		 * @param pageContent - The content for the new page.
-		 * @returns An effect that resolves to the newly inserted page data.
-		 */
 		page: _mainInsertPage,
 	};
 });
 
-export default SDKPostModule;
+/**
+ * SDKPostModule is the service class for the SDK post module.
+ * It provides a static Make method to create the module layer.
+ */
+export class SDKPostModule extends Context.Service<SDKPostModule, PostModule>()('SDKPostModule') {
+	/**
+	 * Creates the SDK post module layer with the given dependencies.
+	 *
+	 * @param deps - The layer containing the required dependencies.
+	 * @returns A layer providing the SDK post module.
+	 */
+	static Make = (
+		deps: Layer.Layer<
+			SDKClearModule | SDKUtilModule | SDKGetModule | SDKUpdateModule,
+			StudioCMSSDKError,
+			CacheService | SDKDefaults | DBClientLive | StorageManagerResolver | Merge
+		>
+	) => Layer.effect(this, makeSdkPostModule).pipe(Layer.provide(deps));
+}

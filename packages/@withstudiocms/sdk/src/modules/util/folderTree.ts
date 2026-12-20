@@ -1,12 +1,8 @@
-import { Data, Effect, Schema } from '@withstudiocms/effect';
-import { DBClientLive } from '../../context.js';
-import { StudioCMSPageFolderStructure } from '../../tables.js';
-import type { FolderListItem, FolderNode, tsPageFolderSelect } from '../../types.js';
-
-/**
- * Custom error class for folder tree related errors.
- */
-export class FolderTreeError extends Data.TaggedError('FolderTreeError')<{ cause: unknown }> {}
+import { Context, Effect, Layer, Schema } from 'effect';
+import { DBClientLive } from '../../context';
+import { StudioCMSSDKError } from '../../errors';
+import { StudioCMSPageFolderStructure } from '../../tables';
+import type { FolderListItem, FolderNode, tsPageFolderSelect } from '../../types';
 
 /**
  * Utility function to wrap operations with FolderTreeError handling.
@@ -17,74 +13,51 @@ export class FolderTreeError extends Data.TaggedError('FolderTreeError')<{ cause
 export const useFolderTreeError = <T>(_try: () => T) =>
 	Effect.try({
 		try: _try,
-		catch: (error) => new FolderTreeError({ cause: error }),
+		catch: (error) => new StudioCMSSDKError({ cause: error }),
 	});
 
 /**
- * SDKFolderTree
- *
- * An Effect.Gen that provides utilities for constructing and querying an in-memory folder tree
- * representation derived from the StudioCMSPageFolderStructure table.
- *
- * This effect:
- * - Fetches the current folder records from the database using DBClientLive and a typed decoder.
- * - Exposes pure and effectful helper functions for building a hierarchical tree, searching nodes
- *   by path or id, and adding page nodes to the tree.
- *
- * Exposed functions and behavior:
- * - generateFolderTree(folders: readonly tsPageFolderSelect[]): FolderNode[]
- *   Builds a hierarchical FolderNode[] from a flat list of folder records. Each FolderNode
- *   contains id, name, pageData, page (boolean), and children (FolderNode[]).
- *
- * - getFullPath(tree: FolderNode[], path: string[]): string[]
- *   Returns the sequence of folder names from the root down to the specified path of folder names.
- *   If the supplied path is not found, returns the longest matched prefix (or an empty array).
- *
- * - findNodeByPath(tree: FolderNode[], path: string[]): FolderNode | null
- *   Locates and returns the FolderNode that exactly matches the supplied path of folder names.
- *   Returns null if the full path does not exist.
- *
- * - findNodesAlongPath(tree: FolderNode[], path: string[]): FolderNode[]
- *   Returns the array of FolderNode objects encountered along the specified path of names.
- *   Useful for obtaining each node in the chain (root → ... → target). Returns an empty array
- *   when no match is found.
- *
- * - findNodesAlongPathToId(tree: FolderNode[], id: string): FolderNode[]
- *   Searches the tree for a node by id and returns all FolderNode objects along the path from
- *   the root to that node. If the id is not found, an empty array is returned.
- *
- * - findNodeById(tree: FolderNode[], id: string): FolderNode | null
- *   Recursively searches and returns the FolderNode with the matching id, or null when not found.
- *
- * - addPageToFolderTree(tree: FolderNode[], folderId: string, newPage: FolderNode): FolderNode[]
- *   Effectful helper that inserts a new page node under the folder with folderId. If no folder
- *   with folderId exists, the newPage is appended at the root level. Returns the updated tree.
- *
- * - buildFolderTree: Effect<unknown, Error, FolderNode[]>
- *   Effect that fetches current folders from the DB and maps them to a hierarchical tree using
- *   generateFolderTree.
- *
- * - getAvailableFolders: Effect<unknown, Error, FolderListItem[]>
- *   Effect that fetches current folders from the DB and returns a light-weight list of folder
- *   descriptors { id, name, parent } for UI lists or selection controls.
- *
- * Notes and guarantees:
- * - All helpers wrap their logic in a folder-tree specific error boundary via useFolderTreeError,
- *   so callers receive consistent errors for tree operations.
- * - The internal representation assumes unique folder ids and uses the parent id to assemble
- *   the hierarchy; folders with a null/undefined parent are treated as root nodes.
- * - The effect depends on DBClientLive and a decoder for StudioCMSPageFolderStructure to ensure
- *   type-safe database reads.
- *
- * @remarks
- * Intended for use by SDK consumers that need to present, navigate, or mutate a folder hierarchy
- * derived from persistent storage. Consumers should treat returned FolderNode[] as a mutable
- * structure when using addPageToFolderTree; other helpers are pure and deterministic.
- *
- * @returns An Effect that yields an object exposing the functions described above for building
- *          and querying folder trees.
+ * Folder Tree Module Interface
  */
-export const SDKFolderTree = Effect.gen(function* () {
+export interface FolderTreeModule {
+	generateFolderTree: (
+		folders: readonly tsPageFolderSelect[]
+	) => Effect.Effect<FolderNode[], StudioCMSSDKError, never>;
+	getFullPath: (
+		tree: FolderNode[],
+		path: string[]
+	) => Effect.Effect<string[], StudioCMSSDKError, never>;
+	findNodeByPath: (
+		tree: FolderNode[],
+		path: string[]
+	) => Effect.Effect<FolderNode | null, StudioCMSSDKError, never>;
+	findNodesAlongPath: (
+		tree: FolderNode[],
+		path: string[]
+	) => Effect.Effect<FolderNode[], StudioCMSSDKError, never>;
+	findNodesAlongPathToId: (
+		tree: FolderNode[],
+		id: string
+	) => Effect.Effect<FolderNode[], StudioCMSSDKError, never>;
+	findNodeById: (
+		tree: FolderNode[],
+		id: string
+	) => Effect.Effect<FolderNode | null, StudioCMSSDKError, never>;
+	addPageToFolderTree: (
+		tree: FolderNode[],
+		folderId: string,
+		newPage: FolderNode
+	) => Effect.Effect<FolderNode[], StudioCMSSDKError, never>;
+	buildFolderTree: Effect.Effect<FolderNode[], StudioCMSSDKError, never>;
+	getAvailableFolders: Effect.Effect<FolderListItem[], StudioCMSSDKError, never>;
+}
+
+/**
+ * Makes the SDK Folder Tree Service.
+ *
+ * @returns The folder tree service layer.
+ */
+const makeSdkFolderTreeService = Effect.gen(function* () {
 	const { withDecoder } = yield* DBClientLive;
 
 	/**
@@ -293,7 +266,7 @@ export const SDKFolderTree = Effect.gen(function* () {
 			}
 
 			return _findNodeById(tree, id);
-		})
+		}).pipe(Effect.catch((cause) => new StudioCMSSDKError({ cause })))
 	);
 
 	/**
@@ -325,7 +298,10 @@ export const SDKFolderTree = Effect.gen(function* () {
 	 *
 	 * @returns The root of the folder tree.
 	 */
-	const buildFolderTree = _getCurrentFolders().pipe(Effect.flatMap(generateFolderTree));
+	const buildFolderTree = _getCurrentFolders().pipe(
+		Effect.flatMap(generateFolderTree),
+		Effect.catch((cause) => new StudioCMSSDKError({ cause }))
+	);
 
 	/**
 	 * Retrieves a list of available folders with their IDs, names, and parent IDs.
@@ -342,7 +318,8 @@ export const SDKFolderTree = Effect.gen(function* () {
 						parent: folder.parent,
 					}) as FolderListItem
 			)
-		)
+		),
+		Effect.catch((cause) => new StudioCMSSDKError({ cause }))
 	);
 
 	return {
@@ -357,3 +334,18 @@ export const SDKFolderTree = Effect.gen(function* () {
 		getAvailableFolders,
 	};
 });
+
+/**
+ * SDK Folder Tree Service
+ */
+export class SDKFolderTree extends Context.Service<SDKFolderTree, FolderTreeModule>()(
+	'@withstudiocms/sdk/src/modules/util/folderTree.SDKFolderTree'
+) {
+	/**
+	 * Makes the SDK Folder Tree Service.
+	 *
+	 * @returns The folder tree service layer.
+	 */
+	static Make = (): Layer.Layer<SDKFolderTree, never, DBClientLive> =>
+		Layer.effect(this, makeSdkFolderTreeService);
+}

@@ -1,7 +1,9 @@
-import { Effect, Schema } from '@withstudiocms/effect';
-import CacheService from '../../cache.js';
-import { cacheKeyGetters, cacheTags } from '../../consts.js';
-import { DBClientLive } from '../../context.js';
+import { Context, Effect, Layer, Schema } from 'effect';
+import { CacheService } from 'effectify/cache';
+import type { Merge } from 'effectify/merge';
+import { cacheKeyGetters, cacheTags } from '../consts';
+import { DBClientLive, type SDKDefaults, type StorageManagerResolver } from '../context';
+import { StudioCMSSDKError } from '../errors';
 import {
 	StudioCMSPageContent,
 	StudioCMSPageData,
@@ -9,69 +11,124 @@ import {
 	StudioCMSPageDataTags,
 	StudioCMSPageFolderStructure,
 	StudioCMSPermissions,
-} from '../../tables.js';
-import SDKClearModule from '../clear/index.js';
-import SDKConfigModule from '../config/index.js';
-import SDKGetModule from '../get/index.js';
+} from '../tables';
+import type {
+	CombinedPageData,
+	CombinedPageUpdateData,
+	ConfigFinal,
+	DynamicConfigEntry,
+	FolderListItem,
+	FolderNode,
+	LatestNPMVersion,
+	StudioCMSSiteConfig,
+	tsPageContent,
+	tsPageDataCategories,
+	tsPageDataTags,
+	tsPageFolder,
+	tsPermissions,
+} from '../types';
+import { SDKClearModule } from './clear';
+import { SDKConfigModule } from './config';
+import { SDKGetModule } from './get';
 
 /**
- * CombinedPageUpdateData
+ * Update Module
  *
- * Type representing the combined data required to update both page data and page content.
+ * Interface defining the update operations for the SDK.
  */
-type CombinedPageUpdateData = {
-	pageData: (typeof StudioCMSPageData.Update)['Type'];
-	pageContent: (typeof StudioCMSPageContent.Update)['Type'];
-};
+export interface UpdateModule {
+	/**
+	 * Update Page Content
+	 *
+	 * @param data - The page content data to update.
+	 * @returns The updated page content.
+	 */
+	pageContent: (
+		input: tsPageContent['Update']['Type']
+	) => Effect.Effect<tsPageContent['Select']['Type'], StudioCMSSDKError, never>;
+	/**
+	 * Update Tag
+	 *
+	 * @param data - The tag data to update.
+	 * @returns The updated tag.
+	 */
+	tags: (
+		input: tsPageDataTags['Update']['Type']
+	) => Effect.Effect<tsPageDataTags['Select']['Type'], StudioCMSSDKError, never>;
+	/**
+	 * Update Category
+	 *
+	 * @param data - The category data to update.
+	 * @returns The updated category.
+	 */
+	categories: (
+		input: tsPageDataCategories['Update']['Type']
+	) => Effect.Effect<tsPageDataCategories['Select']['Type'], StudioCMSSDKError, never>;
+	/**
+	 * Update Permissions
+	 *
+	 * @param data - The permissions data to update.
+	 * @returns The updated permissions.
+	 */
+	permissions: (
+		input: tsPermissions['Update']['Type']
+	) => Effect.Effect<tsPermissions['Select']['Type'], StudioCMSSDKError, never>;
+	/**
+	 * Update Folder Tree Cache
+	 */
+	folderTree: Effect.Effect<FolderNode[], StudioCMSSDKError, never>;
+	/**
+	 * Update Folder List Cache
+	 */
+	folderList: Effect.Effect<FolderListItem[], StudioCMSSDKError, never>;
+	/**
+	 * Update Folder Entry and Invalidate Related Caches
+	 *
+	 * @param data - The folder entry data to update.
+	 * @returns The updated folder entry.
+	 */
+	folder: (
+		data: tsPageFolder['Update']['Type']
+	) => Effect.Effect<tsPageFolder['Select']['Type'], StudioCMSSDKError, never>;
+	/**
+	 * Update Latest NPM Package Version
+	 */
+	latestVersion: () => Effect.Effect<LatestNPMVersion, StudioCMSSDKError, never>;
+	/**
+	 * Update Site Configuration
+	 */
+	siteConfig: (
+		data: ConfigFinal<StudioCMSSiteConfig>
+	) => Effect.Effect<DynamicConfigEntry<StudioCMSSiteConfig>, StudioCMSSDKError, never>;
+	/**
+	 * Page Operations
+	 */
+	page: {
+		/**
+		 * Update Page by ID
+		 */
+		byId: (
+			pageId: string,
+			data: CombinedPageUpdateData
+		) => Effect.Effect<CombinedPageData | undefined, StudioCMSSDKError, never>;
+		/**
+		 * Update Page by Slug
+		 */
+		bySlug: (
+			slug: string,
+			data: CombinedPageUpdateData
+		) => Effect.Effect<CombinedPageData | undefined, StudioCMSSDKError, never>;
+	};
+}
 
 /**
- * SDKUpdateModule
- *
- * Effect generator that constructs and returns the SDK "UPDATE" module containing all update-related operations
- * for the StudioCMS domain. Each operation is implemented as an Effect and typically combines:
- * - a DB update operation (wrapped with a codec for runtime encode/decode/validation),
- * - optional cache invalidation or cache refresh,
- * - and retrieval of the fresh resource via the GET module when appropriate.
- *
- * @module SDKUpdateModule
- *
- * @remarks
- * - Dependencies resolved by the generator: DBClientLive, CacheService, SDKClearModule, SDKGetModule, SDKConfigModule.
- * - DB operations are created via withCodec with corresponding encoder/decoder codecs (e.g. StudioCMSPageContent, StudioCMSPageData, StudioCMSPermissions, etc.).
- * - Cache-related operations include clearing/invalidation of folder tree/list caches, page-specific cache deletion, and npm package cache tag invalidation.
- * - Composite helpers coordinate multi-step flows, e.g. updating page content + page data + deleting the page cache, then returning the fresh page via GET.
- * - All operations are effectful and intended to be executed inside the Effect runtime; callers should compose and run them using the Effect primitives provided by the environment.
- *
- * @returns {{
- *   pageContent: Effect, tags: Effect, categories: Effect, permissions: Effect,
- *   folderTree: Effect, folderList: Effect, folder: Effect,
- *   latestVersion: Effect, siteConfig: Effect,
- *   page: { byId: Effect, bySlug: Effect }
- * }}
- * An object exposing update operations:
- * - pageContent, tags, categories, permissions: DB update Effects returning the updated record.
- * - folderTree, folderList: Effects that refresh corresponding caches.
- * - folder: updates a folder entry and invalidates/refreshes folder caches.
- * - latestVersion: invalidates npm package cache tags and fetches the latest package version.
- * - siteConfig: forwards to CONFIG.siteConfig.update.
- * - page.byId: updates page data and content, deletes the page cache, refreshes folder caches, then returns the updated page.
- * - page.bySlug: resolves the page id by slug and delegates to page.byId.
- *
- * @example
- * // Typical usage inside an Effect:
- * // yield* Effect.flatMap(UPDATE.page.byId('pageId', combinedPageUpdateData))
- *
- * @threadSafety
- * Effects encapsulate async side effects; callers should treat composite updates as atomic logical operations but not assume cross-operation DB transactions unless provided by the DB client.
- *
- * @errors
- * - DB client errors (e.g. executeTakeFirstOrThrow) propagate as Effect failures.
- * - Codec validation errors are raised if supplied data does not conform to the expected codec schemas.
- *
- * @see SDKGetModule for read operations
- * @see SDKClearModule for explicit cache clearing operations
+ * Make SDK Update Module Layer
  */
-export const SDKUpdateModule = Effect.gen(function* () {
+const makeSdkUpdateModule: Effect.Effect<
+	UpdateModule,
+	never,
+	DBClientLive | CacheService | SDKClearModule | SDKGetModule | SDKConfigModule
+> = Effect.gen(function* () {
 	const [{ withCodec }, CACHE, CLEAR, GET, CONFIG] = yield* Effect.all([
 		DBClientLive,
 		CacheService,
@@ -79,10 +136,6 @@ export const SDKUpdateModule = Effect.gen(function* () {
 		SDKGetModule,
 		SDKConfigModule,
 	]);
-
-	// =====================================
-	// DB Operations
-	// =====================================
 
 	/**
 	 * Update Page Content Operation
@@ -322,84 +375,49 @@ export const SDKUpdateModule = Effect.gen(function* () {
 	/**
 	 * SDK Update Module
 	 */
-	const UPDATE = {
-		/**
-		 * Update Page Content
-		 *
-		 * @param data - The page content data to update.
-		 * @returns The updated page content.
-		 */
-		pageContent: _updatePageContent,
-
-		/**
-		 * Update Tag
-		 *
-		 * @param data - The tag data to update.
-		 * @returns The updated tag.
-		 */
-		tags: _updateTag,
-
-		/**
-		 * Update Category
-		 *
-		 * @param data - The category data to update.
-		 * @returns The updated category.
-		 */
-		categories: _updateCategory,
-
-		/**
-		 * Update Permissions
-		 *
-		 * @param data - The permissions data to update.
-		 * @returns The updated permissions.
-		 */
-		permissions: _updatePermission,
-
-		/**
-		 * Update Folder Tree Cache
-		 */
+	return {
+		pageContent: (input) =>
+			_updatePageContent(input).pipe(Effect.catch((error) => new StudioCMSSDKError(error))),
+		tags: (input) => _updateTag(input).pipe(Effect.catch((error) => new StudioCMSSDKError(error))),
+		categories: (input) =>
+			_updateCategory(input).pipe(Effect.catch((error) => new StudioCMSSDKError(error))),
+		permissions: (input) =>
+			_updatePermission(input).pipe(Effect.catch((error) => new StudioCMSSDKError(error))),
 		folderTree: _updateFolderTree,
-
-		/**
-		 * Update Folder List Cache
-		 */
 		folderList: _updateFolderList,
-
-		/**
-		 * Update Folder Entry and Invalidate Related Caches
-		 *
-		 * @param data - The folder entry data to update.
-		 * @returns The updated folder entry.
-		 */
-		folder: _updateFolderEntryAndInvalidate,
-
-		/**
-		 * Update Latest NPM Package Version
-		 */
+		folder: (input) =>
+			_updateFolderEntryAndInvalidate(input).pipe(
+				Effect.catch((error) => new StudioCMSSDKError(error))
+			),
 		latestVersion: _updateLatestVersion,
-
-		/**
-		 * Update Site Configuration
-		 */
 		siteConfig: CONFIG.siteConfig.update,
-
-		/**
-		 * Page Operations
-		 */
 		page: {
-			/**
-			 * Update Page by ID
-			 */
-			byId: _updatePageById,
-
-			/**
-			 * Update Page by Slug
-			 */
-			bySlug: _updatePageBySlug,
+			byId: (pageId, data) =>
+				_updatePageById(pageId, data).pipe(
+					Effect.catch((error) => new StudioCMSSDKError({ cause: error, message: error.message }))
+				),
+			bySlug: (slug, data) =>
+				_updatePageBySlug(slug, data).pipe(
+					Effect.catch((error) => new StudioCMSSDKError({ cause: error, message: error.message }))
+				),
 		},
 	};
-
-	return UPDATE;
 });
 
-export default SDKUpdateModule;
+/**
+ * SDK Update Module Service
+ */
+export class SDKUpdateModule extends Context.Service<SDKUpdateModule, UpdateModule>()(
+	'SDKUpdateModule'
+) {
+	/**
+	 * Make SDK Update Module Layer
+	 */
+	static Make = (
+		deps: Layer.Layer<
+			SDKClearModule | SDKConfigModule | SDKGetModule,
+			StudioCMSSDKError,
+			CacheService | SDKDefaults | DBClientLive | StorageManagerResolver | Merge
+		>
+	) => Layer.effect(this, makeSdkUpdateModule).pipe(Layer.provide(deps));
+}
