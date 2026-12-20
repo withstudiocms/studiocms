@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: allowed for tests */
-import { Context, Effect, Layer } from '@withstudiocms/effect';
-import { ScryptConfigOptions } from '@withstudiocms/effect/scrypt';
+
 import * as allure from 'allure-js-commons';
+import { Context, Effect, Layer } from 'effect';
 import { describe, expect, it, test } from 'vitest';
 import {
 	AuthKitConfig,
@@ -10,6 +10,7 @@ import {
 	PasswordModConfigFinal,
 } from '../src/config.js';
 import type { SessionConfig } from '../src/types.js';
+import { ScryptConfigOptions } from '../src/utils/scrypt.js';
 import { defaultSessionConfig } from '../src/utils/session.js';
 import { parentSuiteName, sharedTags } from './test-utils.js';
 
@@ -87,6 +88,7 @@ describe(parentSuiteName, () => {
 					keylen: 64,
 					options: { N: 16384, r: 8, p: 1 },
 				}),
+				CMS_ENCRYPTION_KEY: validBase64Key,
 			}),
 		},
 	].forEach(({ input, error, expected }) => {

@@ -1,6 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: allowed for tests */
-import { runEffect } from '@withstudiocms/effect';
+
 import * as allure from 'allure-js-commons';
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 import {
 	defaultSessionConfig,
@@ -36,7 +37,7 @@ describe(parentSuiteName, () => {
 		await allure.parameter('input token', token);
 
 		await allure.step('Should return a valid hex string', async () => {
-			const sessionId = await runEffect(makeSessionId(token));
+			const sessionId = await Effect.runPromise(makeSessionId(token));
 			expect(typeof sessionId).toBe('string');
 			expect(sessionId).toMatch(/^[a-f0-9]{64}$/);
 		});
@@ -50,9 +51,9 @@ describe(parentSuiteName, () => {
 
 		await allure.step('Should throw SessionError for invalid input type', async () => {
 			// @ts-expect-error - Testing response to invalid type
-			const err = await runEffect(makeSessionId(undefined)).catch((e) => JSON.stringify(e));
-			const parsedErr = JSON.parse(err as string);
-			expect(parsedErr.cause.failure._tag).toBe('SessionError');
+			await expect(Effect.runPromise(makeSessionId(undefined))).rejects.toMatchObject({
+				_tag: expect.stringContaining('SessionError'),
+			});
 		});
 	});
 
@@ -67,7 +68,7 @@ describe(parentSuiteName, () => {
 		await allure.parameter('input expTime (ms)', String(expTime));
 
 		await allure.step('Should return a Date in the future', async () => {
-			const date = await runEffect(makeExpirationDate(expTime));
+			const date = await Effect.runPromise(makeExpirationDate(expTime));
 			expect(date).toBeInstanceOf(Date);
 			expect(date.getTime()).toBeGreaterThan(Date.now());
 		});
@@ -81,9 +82,9 @@ describe(parentSuiteName, () => {
 
 		await allure.step('Should throw SessionError for invalid input type', async () => {
 			// @ts-expect-error - Testing response to invalid type
-			const err = await runEffect(makeExpirationDate(undefined)).catch((e) => JSON.stringify(e));
-			const parsedErr = JSON.parse(err as string);
-			expect(parsedErr.cause.failure._tag).toBe('SessionError');
+			await expect(Effect.runPromise(makeExpirationDate(undefined))).rejects.toMatchObject({
+				_tag: expect.stringContaining('SessionError'),
+			});
 		});
 	});
 });

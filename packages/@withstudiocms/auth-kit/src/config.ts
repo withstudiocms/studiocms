@@ -1,7 +1,7 @@
-import { Brand, Context, Layer } from '@withstudiocms/effect';
-import { ScryptConfigOptions } from '@withstudiocms/effect/scrypt';
-import type { SessionConfig, UserTools } from './types.js';
-import { defaultSessionConfig } from './utils/session.js';
+import { Brand, Context, Layer } from 'effect';
+import type { SessionConfig, UserTools } from './types';
+import { ScryptConfigOptions } from './utils/scrypt';
+import { defaultSessionConfig } from './utils/session';
 
 /**
  * Configuration options for the password module.
@@ -20,9 +20,9 @@ export type PasswordModConfig = {
  * @remarks
  * This type is branded as 'PasswordModConfigFinal' to provide nominal typing and prevent accidental misuse.
  */
-export type PasswordModConfigFinal = {
+export type PasswordModConfigFinal = PasswordModConfig & {
 	scrypt: ScryptConfigOptions;
-} & Brand.Brand<'PasswordModConfigFinal'>;
+} & Brand.Brand<'@withstudiocms/auth-kit/src/config.PasswordModConfigFinal'>;
 
 /**
  * A nominal type for the finalized password module configuration object.
@@ -64,7 +64,7 @@ export type AuthKitConfig = {
 	scrypt: ScryptConfigOptions;
 	session: Required<SessionConfig>;
 	userTools: UserTools;
-} & Brand.Brand<'AuthKitConfig'>;
+} & Brand.Brand<'@withstudiocms/auth-kit/src/config.AuthKitConfig'>;
 
 /**
  * A nominal type for the AuthKit configuration object.
@@ -142,7 +142,7 @@ export function makePasswordModConfig({
 		},
 	});
 
-	return PasswordModConfigFinal({ scrypt });
+	return PasswordModConfigFinal({ scrypt, CMS_ENCRYPTION_KEY: normalizedKey });
 }
 
 /**
@@ -160,10 +160,16 @@ export function makePasswordModConfig({
  * @param {PasswordModConfig} config - The configuration object containing the CMS encryption key.
  * @returns {Layer<PasswordModOptions, PasswordModConfigFinal>} A Layer instance with the provided configuration.
  */
-export class PasswordModOptions extends Context.Tag('PasswordModOptions')<
+export class PasswordModOptions extends Context.Service<
 	PasswordModOptions,
 	PasswordModConfigFinal
->() {
+>()('@withstudiocms/auth-kit/src/config.PasswordModOptions') {
+	/**
+	 * Creates a live instance of `PasswordModOptions` using the provided raw configuration.
+	 *
+	 * @param CMS_ENCRYPTION_KEY - The encryption key used for cryptographic operations.
+	 * @returns A Layer that provides the configured `PasswordModOptions`.
+	 */
 	static Live = ({ CMS_ENCRYPTION_KEY }: PasswordModConfig) =>
 		Layer.succeed(this, makePasswordModConfig({ CMS_ENCRYPTION_KEY }));
 }
@@ -183,7 +189,9 @@ export class PasswordModOptions extends Context.Tag('PasswordModOptions')<
  * });
  * ```
  */
-export class AuthKitOptions extends Context.Tag('AuthKitOptions')<AuthKitOptions, AuthKitConfig>() {
+export class AuthKitOptions extends Context.Service<AuthKitOptions, AuthKitConfig>()(
+	'@withstudiocms/auth-kit/src/config.AuthKitOptions'
+) {
 	/**
 	 * Creates a live instance of `AuthKitOptions` using the provided raw configuration.
 	 *
@@ -191,12 +199,6 @@ export class AuthKitOptions extends Context.Tag('AuthKitOptions')<AuthKitOptions
 	 * @param session - session configuration overrides.
 	 * @param userTools - Tools or utilities related to user management.
 	 * @returns A Layer that provides the configured `AuthKitOptions`.
-	 *
-	 * @remarks
-	 * - Scrypt parameters (`N`, `r`, `p`) are read from environment variables (`SCRYPT_N`, `SCRYPT_R`, `SCRYPT_P`),
-	 *   with sensible defaults and minimum values enforced for security.
-	 * - The session configuration merges defaults with any provided overrides.
-	 * - The returned Layer can be used for dependency injection in the application.
 	 */
 	static Live = ({ CMS_ENCRYPTION_KEY, session: _session, userTools }: RawAuthKitConfig) => {
 		const { scrypt } = makePasswordModConfig({ CMS_ENCRYPTION_KEY });
