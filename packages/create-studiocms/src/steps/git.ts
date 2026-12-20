@@ -3,8 +3,8 @@ import path from 'node:path';
 import { styleText } from 'node:util';
 import { StudioCMSColorwayInfo } from '@withstudiocms/cli-kit/colors';
 import { shell } from '@withstudiocms/cli-kit/utils';
-import { confirm, log } from '@withstudiocms/effect/clack';
 import { Effect } from 'effect';
+import { confirm, log } from 'effectify/clack';
 import { CLIError, type Context, type EffectStepFn } from '../context.ts';
 
 /**
@@ -48,7 +48,7 @@ export const git: EffectStepFn = Effect.fn('git')(
 							yield* init({ cwd: ctx.cwd });
 							message('Git initialized');
 						}).pipe(
-							Effect.catchAll(
+							Effect.catch(
 								Effect.fn(function* (err) {
 									yield* log.error(`Error: ${err instanceof Error ? err.message : String(err)}`);
 									process.exit(1);
@@ -101,5 +101,5 @@ const init = Effect.fn('init')(
 			),
 		]);
 	},
-	Effect.catchAll((error) => new CLIError({ cause: error }))
+	Effect.catch((error) => new CLIError({ cause: error }))
 );
