@@ -348,10 +348,7 @@ const makeSdkCollectorServiceEffect = Effect.gen(function* () {
 			),
 		collectTags: (input: readonly number[]) =>
 			collectTags(input).pipe(Effect.catch((error) => new StudioCMSSDKError({ cause: error }))),
-		collectPageData: (page: tsPageDataSelect, tree: FolderNode[]) =>
-			collectPageData(page, tree).pipe(
-				Effect.catch((error) => new StudioCMSSDKError({ cause: error }))
-			),
+		collectPageData,
 		collectUserData: (user: tsUsersSelect) =>
 			collectUserData(user).pipe(Effect.catch((error) => new StudioCMSSDKError({ cause: error }))),
 	};

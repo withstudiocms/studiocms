@@ -589,7 +589,7 @@ const makeSessionModule: Effect.Effect<SessionModule, never, DBClientLive> = Eff
 		const _updateSession = withCodec({
 			encoder: Schema.Struct({
 				id: Schema.String,
-				newDate: Schema.Date,
+				newDate: Schema.DateFromString,
 			}),
 			decoder: StudioCMSSessionTable.Select,
 			callbackFn: (db, { id, newDate }) =>
