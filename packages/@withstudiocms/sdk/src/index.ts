@@ -1,50 +1,79 @@
-import { Deepmerge, Effect, Layer, Logger } from '@withstudiocms/effect';
-import CacheService from './cache.js';
-import { DBClientLive, makeSDKContext, type SDKContext } from './context.js';
-import { makeLogger, setLoggerLevel } from './lib/logger.js';
-import SDKModules from './modules/index.js';
+import type { DBClientInterface } from '@withstudiocms/kysely';
+import { Context, Effect, Layer, Logger } from 'effect';
+import { CacheService, type CacheServiceModules, type CacheStores } from 'effectify/cache';
+import { Merge } from 'effectify/merge';
+import {
+	DBClientLive,
+	makeSDKContext,
+	type SDKContext,
+	type SDKDefaults,
+	type StorageManagerResolver,
+} from './context';
+import type { StudioCMSSDKError } from './errors';
+import { makeLogger, setLoggerLevel } from './lib/logger';
+import { Modules, moduleDeps, type SDKModules } from './modules/index';
+import type { StudioCMSDatabaseSchema } from './tables';
 
-export * from './context.js';
+export * from './context';
 
-const loggerLayer = Logger.replace(Logger.defaultLogger, makeLogger);
+/**
+ * Logger Layer
+ */
+const loggerLayer = Logger.layer([makeLogger]);
 
 /**
  * SDK Dependencies Layer
  */
 export const SDKBaseDependencies = Layer.mergeAll(
-	CacheService.Default,
-	Deepmerge.Default,
+	CacheService.Make(),
+	Merge.Make(),
 	setLoggerLevel,
 	loggerLayer
 );
 
 /**
- * Extracts an Effect type without its requirements.
- *
- * @typeParam E - The Effect type to extract from.
+ * StudioCMS SDK Core Interface
  */
-export type ExtractEffectWithoutRequirements<E> =
-	E extends Effect.Effect<infer A, infer E2, infer _R> ? Effect.Effect<A, E2, never> : never;
+export interface StudioCMSSDKCore extends SDKModules {
+	dbService: DBClientInterface<StudioCMSDatabaseSchema>;
+	cache: CacheServiceModules;
+	run: <A, E>(effect: Effect.Effect<A, E>, options?: Effect.RunOptions | undefined) => Promise<A>;
+}
+
+const mergedSDKDeps = Layer.provideMerge(moduleDeps, SDKBaseDependencies);
 
 /**
- * StudioCMS SDK Core Layer
+ * Base Effect for the StudioCMS SDK Core
  */
-export const StudioCMSSDKCore = Effect.all({
+const coreBase: Effect.Effect<
+	StudioCMSSDKCore,
+	StudioCMSSDKError,
+	CacheStores | DBClientLive | StorageManagerResolver | SDKDefaults
+> = Effect.all({
 	dbService: DBClientLive,
 	cache: CacheService,
-	...SDKModules,
-}).pipe(Effect.provide(SDKBaseDependencies));
+	run: Effect.succeed(Effect.runPromise),
+	...Modules,
+	// We have to provide the module deps first or the CacheService won't have its dependencies satisfied.
+}).pipe(Effect.provide(mergedSDKDeps));
 
 /**
- * Type representing the live StudioCMS SDK Core Effect without requirements.
+ * Creates an Effect for the StudioCMS SDK Core using the given SDK context.
  */
-export type SDKCoreLive = ExtractEffectWithoutRequirements<typeof StudioCMSSDKCore>;
+export const makeEffect = (
+	context: SDKContext
+): Effect.Effect<StudioCMSSDKCore, StudioCMSSDKError, never> =>
+	coreBase.pipe(Effect.provide(makeSDKContext(context)));
 
 /**
- * Provides a live Effect for the StudioCMS SDK Core using the given SDK context.
- *
- * @param context - The SDK context containing the database client and default options.
- * @returns A Effect that provides the StudioCMS SDK Core.
+ * StudioCMS SDK Service
  */
-export const makeStudioCMSSDKCoreLive = (context: SDKContext): SDKCoreLive =>
-	StudioCMSSDKCore.pipe(Effect.provide(makeSDKContext(context)));
+export class StudioCMSSDK extends Context.Service<StudioCMSSDK, StudioCMSSDKCore>()(
+	'StudioCMSSDK'
+) {
+	/**
+	 * Provides a Layer for the StudioCMS SDK Service using the given SDK context.
+	 */
+	static Make = (context: SDKContext): Layer.Layer<StudioCMSSDK, StudioCMSSDKError, never> =>
+		Layer.effect(this, makeEffect(context));
+}

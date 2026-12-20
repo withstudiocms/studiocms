@@ -1,8 +1,7 @@
-import { Data, Effect, type ParseResult, Schema } from '@withstudiocms/effect';
-import type { DBCallbackFailure } from '@withstudiocms/kysely/client';
-import type { DatabaseError } from '@withstudiocms/kysely/core/errors';
-import { DBClientLive, StorageManagerResolver } from '../../context.js';
-import { resolveStorageManagerUrls } from '../../lib/storage-manager.js';
+import { Context, Effect, Layer, Schema } from 'effect';
+import { DBClientLive, StorageManagerResolver } from '../../context';
+import { StudioCMSSDKError } from '../../errors';
+import { resolveStorageManagerUrls } from '../../lib/storage-manager';
 import {
 	StudioCMSOAuthAccounts,
 	StudioCMSPageContent,
@@ -10,24 +9,21 @@ import {
 	StudioCMSPageDataTags,
 	StudioCMSPermissions,
 	StudioCMSUsersTable,
-} from '../../tables.js';
+} from '../../tables';
 import type {
 	CombinedPageData,
 	CombinedUserData,
 	FolderNode,
 	MetaOnlyPageData,
 	PageDataReturnType,
+	tsPageDataCategoriesSelect,
 	tsPageDataSelect,
+	tsPageDataTagsSelect,
 	tsUsersSelect,
-} from '../../types.js';
-import { type FolderTreeError, SDKFolderTree } from './folderTree.js';
-import { SDKParsers } from './parsers.js';
-import { slugify } from './slugify.js';
-
-/**
- * Error class for collector errors.
- */
-export class CollectorError extends Data.TaggedError('CollectorError')<{ cause: unknown }> {}
+} from '../../types';
+import { SDKFolderTree } from './folderTree';
+import { SDKParsers } from './parsers';
+import { slugify } from './slugify';
 
 /**
  * Utility function to handle errors in collector functions.
@@ -38,79 +34,72 @@ export class CollectorError extends Data.TaggedError('CollectorError')<{ cause: 
 export const useCollectorError = <T>(_try: () => T) =>
 	Effect.try({
 		try: _try,
-		catch: (error) => new CollectorError({ cause: error }),
+		catch: (error) => new StudioCMSSDKError({ cause: error }),
 	});
 
 /**
- * SDKCollectors
+ * Interface defining the structure of the collectors module.
  *
- * Effect generator that wires together database access, folder-tree utilities, and parsing helpers
- * to produce a set of high-level "collector" utilities for assembling richer SDK models from
- * raw database rows.
- *
- * Behavior
- * - Instantiates required dependencies (DB client, folder-tree helpers, parsers) by yielding the
- *   corresponding live implementations.
- * - Exposes a small collection of helper effects and functions that perform typed queries,
- *   transform results, and compose several queries into complete domain objects.
- *
- * Internal helpers (provided inside the effect)
- * - _getUserData(id: string): Effect that queries StudioCMSUsersTable and decodes the result.
- * - _getPageContent(id: string): Effect that queries StudioCMSPageContent for multi-language page
- *   content and decodes the result.
- * - _getOAuthAccountData(id: string): Effect that queries StudioCMSOAuthAccounts for a user's
- *   OAuth accounts and decodes the result.
- * - _getUserPermissionsData(id: string): Effect that queries StudioCMSPermissions for a user's
- *   permissions and decodes the result.
- *
- * Utility functions
- * - _transformPageDataToMetaOnly:
- *     Transforms a CombinedPageData (or array thereof) into its metadata-only representation by
- *     stripping large content fields (defaultContent, multiLangContent). Returns an Effect that
- *     fails with a CollectorError when transformation fails.
- * - _collectContributorData(ids: readonly string[]):
- *     Concurrently fetches user records for a list of contributor IDs and filters out missing
- *     results.
- *
- * Main collectors (returned object)
- * - collectCategories(ids: number[]):
- *     Uses a codec-backed query to fetch category rows by id.
- * - collectTags(ids: number[]):
- *     Uses a codec-backed query to fetch tag rows by id.
- * - collectPageData(page, tree, metaOnly = false):
- *     Assembles a complete page model by concurrently collecting:
- *       - categories and tags (via parsers -> collectCategories/collectTags),
- *       - contributor user data,
- *       - author user data,
- *       - multi-language page content (when metaOnly is false).
- *     It computes a safe slug (special-casing "index" -> "/") and resolves the full URL
- *     route by walking the provided folder tree (using findNodesAlongPathToId) when a
- *     parentFolder is present.
- *     Overloads:
- *       - Without metaOnly (or metaOnly === false) returns CombinedPageData.
- *       - With metaOnly === true returns MetaOnlyPageData (content stripped via
- *         _transformPageDataToMetaOnly).
- *     Possible failure modes include DatabaseError, ParseResult.ParseError, FolderTreeError,
- *     and CollectorError.
- * - collectUserData(user):
- *     Enriches a user row with its OAuth accounts and permissions and returns a CombinedUserData
- *     result.
- *
- * Errors
- * - All operations are represented as Effects and may fail with the module's domain errors such
- *   as DatabaseError, ParseResult.ParseError, FolderTreeError, and CollectorError.
- *
- * Usage
- * - The effect yields an object with the above collector functions which can be used by other
- *   SDK modules to obtain normalized, assembled data for pages, users, tags, and categories.
+ * This interface specifies the various collector functions available, including:
+ * - collectCategories: Collects category data based on input IDs.
+ * - collectTags: Collects tag data based on input IDs.
+ * - collectPageData: Collects detailed page data, either full or meta-only.
+ * - collectUserData: Collects user data based on input user object.
  */
-export const SDKCollectors = Effect.gen(function* () {
-	const [
-		{ withCodec },
-		{ findNodesAlongPathToId },
-		{ parseIdNumberArray, parseIdStringArray },
-		smResolver,
-	] = yield* Effect.all([DBClientLive, SDKFolderTree, SDKParsers, StorageManagerResolver]);
+export interface CollectorsModules {
+	/**
+	 * Collect categories by their IDs.
+	 *
+	 * @param categoryIds - Array of category IDs to collect.
+	 * @returns Collected categories.
+	 */
+	collectCategories: (
+		input: readonly number[]
+	) => Effect.Effect<readonly tsPageDataCategoriesSelect[], StudioCMSSDKError, never>;
+	/**
+	 * Collect tags by their IDs.
+	 *
+	 * @param tagIds - Array of tag IDs to collect.
+	 * @returns Collected tags.
+	 */
+	collectTags: (
+		input: readonly number[]
+	) => Effect.Effect<readonly tsPageDataTagsSelect[], StudioCMSSDKError, never>;
+	/**
+	 * Collects and assembles comprehensive page data including categories, tags, contributors, and URL route.
+	 *
+	 * @param page - The page data selection object.
+	 * @param tree - The folder tree structure.
+	 * @param metaOnly - Flag indicating whether to return only metadata.
+	 * @returns An effect that yields the assembled page data or a CollectorError.
+	 */
+	collectPageData: {
+		(
+			page: tsPageDataSelect,
+			tree: FolderNode[]
+		): Effect.Effect<CombinedPageData, StudioCMSSDKError, never>;
+		(
+			page: tsPageDataSelect,
+			tree: FolderNode[],
+			metaOnly: boolean
+		): Effect.Effect<MetaOnlyPageData, StudioCMSSDKError, never>;
+	};
+	/**
+	 * Collects and assembles comprehensive user data including OAuth accounts and permissions.
+	 *
+	 * @param user - The user data selection object.
+	 * @returns An effect that yields the assembled user data or a CollectorError.
+	 */
+	collectUserData: (
+		user: tsUsersSelect
+	) => Effect.Effect<CombinedUserData, StudioCMSSDKError, never>;
+}
+
+const makeSdkCollectorServiceEffect = Effect.gen(function* () {
+	const { withCodec } = yield* DBClientLive;
+
+	const [{ findNodesAlongPathToId }, { parseIdNumberArray, parseIdStringArray }, smResolver] =
+		yield* Effect.all([SDKFolderTree, SDKParsers, StorageManagerResolver]);
 
 	const resolveUrls = resolveStorageManagerUrls(smResolver);
 
@@ -191,7 +180,7 @@ export const SDKCollectors = Effect.gen(function* () {
 	 */
 	const _transformPageDataToMetaOnly = <T extends CombinedPageData[] | CombinedPageData>(
 		data: T
-	): Effect.Effect<PageDataReturnType<T>, CollectorError, never> =>
+	): Effect.Effect<PageDataReturnType<T>, StudioCMSSDKError, never> =>
 		useCollectorError(() => {
 			if (Array.isArray(data)) {
 				return data.map(
@@ -222,12 +211,6 @@ export const SDKCollectors = Effect.gen(function* () {
 	// Main collectors
 	// =================================================
 
-	/**
-	 * Collect categories by their IDs.
-	 *
-	 * @param categoryIds - Array of category IDs to collect.
-	 * @returns Collected categories.
-	 */
 	const collectCategories = withCodec({
 		encoder: Schema.Array(Schema.Number),
 		decoder: Schema.Array(StudioCMSPageDataCategories.Select),
@@ -237,12 +220,6 @@ export const SDKCollectors = Effect.gen(function* () {
 			),
 	});
 
-	/**
-	 * Collect tags by their IDs.
-	 *
-	 * @param tagIds - Array of tag IDs to collect.
-	 * @returns Collected tags.
-	 */
 	const collectTags = withCodec({
 		encoder: Schema.Array(Schema.Number),
 		decoder: Schema.Array(StudioCMSPageDataTags.Select),
@@ -253,35 +230,25 @@ export const SDKCollectors = Effect.gen(function* () {
 	function collectPageData(
 		page: tsPageDataSelect,
 		tree: FolderNode[]
-	): Effect.Effect<
-		CombinedPageData,
-		CollectorError | FolderTreeError | DBCallbackFailure | DatabaseError | ParseResult.ParseError,
-		never
-	>;
+	): Effect.Effect<CombinedPageData, StudioCMSSDKError, never>;
 	function collectPageData(
 		page: tsPageDataSelect,
 		tree: FolderNode[],
 		metaOnly: boolean
-	): Effect.Effect<
-		MetaOnlyPageData,
-		CollectorError | FolderTreeError | DBCallbackFailure | DatabaseError | ParseResult.ParseError,
-		never
-	>;
+	): Effect.Effect<MetaOnlyPageData, StudioCMSSDKError, never>;
 
-	/**
-	 * Collects and assembles comprehensive page data including categories, tags, contributors, and URL route.
-	 *
-	 * @param page - The page data selection object.
-	 * @param tree - The folder tree structure.
-	 * @param metaOnly - Flag indicating whether to return only metadata.
-	 * @returns An effect that yields the assembled page data or a CollectorError.
-	 */
 	function collectPageData(page: tsPageDataSelect, tree: FolderNode[], metaOnly = false) {
 		return Effect.gen(function* () {
 			const [categories, tags, contributorsData, authorData] = yield* Effect.all([
-				parseIdNumberArray(page.categories || []).pipe(Effect.flatMap(collectCategories)),
-				parseIdNumberArray(page.tags || []).pipe(Effect.flatMap(collectTags)),
-				parseIdStringArray(page.contributorIds || []).pipe(Effect.flatMap(_collectContributorData)),
+				parseIdNumberArray(page.categories || []).pipe(
+					Effect.flatMap((ids) => (ids.length ? collectCategories(ids) : Effect.succeed([])))
+				),
+				parseIdNumberArray(page.tags || []).pipe(
+					Effect.flatMap((ids) => (ids.length ? collectTags(ids) : Effect.succeed([])))
+				),
+				parseIdStringArray(page.contributorIds || []).pipe(
+					Effect.flatMap((ids) => (ids.length ? _collectContributorData(ids) : Effect.succeed([])))
+				),
 				_getUserData(page.authorId),
 			]);
 
@@ -337,10 +304,10 @@ export const SDKCollectors = Effect.gen(function* () {
 					defaultContent,
 				} as CombinedPageData,
 				['heroImage']
-			).pipe(Effect.catchTag('UnknownException', (e) => new CollectorError({ cause: e })));
+			);
 
 			if (!returnData) {
-				return yield* new CollectorError({
+				return yield* new StudioCMSSDKError({
 					cause: 'Unknown error occurred while resolving storage manager URL',
 				});
 			}
@@ -350,15 +317,17 @@ export const SDKCollectors = Effect.gen(function* () {
 			}
 
 			return returnData;
-		});
+		}).pipe(
+			Effect.catchTags({
+				DBCallbackFailure: (cause) =>
+					new StudioCMSSDKError({ message: 'Database callback failure', cause }),
+				NotFoundError: (cause) => new StudioCMSSDKError({ message: 'Not found error', cause }),
+				QueryError: (cause) => new StudioCMSSDKError({ message: 'Query error', cause }),
+				QueryParseError: (cause) => new StudioCMSSDKError({ message: 'Query parse error', cause }),
+			})
+		);
 	}
 
-	/**
-	 * Collects and assembles comprehensive user data including OAuth accounts and permissions.
-	 *
-	 * @param user - The user data selection object.
-	 * @returns An effect that yields the assembled user data or a CollectorError.
-	 */
 	const collectUserData = Effect.fn((user: tsUsersSelect) =>
 		Effect.all([_getOAuthAccountData(user.id), _getUserPermissionsData(user.id)]).pipe(
 			Effect.map(
@@ -373,9 +342,33 @@ export const SDKCollectors = Effect.gen(function* () {
 	);
 
 	return {
-		collectCategories,
-		collectTags,
-		collectPageData,
-		collectUserData,
+		collectCategories: (input: readonly number[]) =>
+			collectCategories(input).pipe(
+				Effect.catch((error) => new StudioCMSSDKError({ cause: error }))
+			),
+		collectTags: (input: readonly number[]) =>
+			collectTags(input).pipe(Effect.catch((error) => new StudioCMSSDKError({ cause: error }))),
+		collectPageData: (page: tsPageDataSelect, tree: FolderNode[]) =>
+			collectPageData(page, tree).pipe(
+				Effect.catch((error) => new StudioCMSSDKError({ cause: error }))
+			),
+		collectUserData: (user: tsUsersSelect) =>
+			collectUserData(user).pipe(Effect.catch((error) => new StudioCMSSDKError({ cause: error }))),
 	};
 });
+
+/**
+ * SDK Collectors Service
+ */
+export class SDKCollectors extends Context.Service<SDKCollectors, CollectorsModules>()(
+	'@withstudiocms/sdk/src/modules/util/collectors.SDKCollectors'
+) {
+	/**
+	 * Creates the SDK Collectors service layer.
+	 */
+	static Make = (): Layer.Layer<
+		SDKCollectors,
+		never,
+		DBClientLive | StorageManagerResolver | SDKFolderTree | SDKParsers
+	> => Layer.effect(SDKCollectors, makeSdkCollectorServiceEffect);
+}
