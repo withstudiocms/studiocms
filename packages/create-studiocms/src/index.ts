@@ -1,22 +1,24 @@
+#!/usr/bin/env node
+
+import { NodeRuntime, NodeServices } from '@effect/platform-node';
 import { StudioCMSColorwayBg } from '@withstudiocms/cli-kit/colors';
 import { label } from '@withstudiocms/cli-kit/messages';
-import { intro, tasks } from '@withstudiocms/effect/clack';
-import { Cli, Effect, Layer, PlatformNode } from '@withstudiocms/effect/effect';
+import { Effect } from 'effect';
+import { Command } from 'effect/cli';
+import { intro, tasks } from 'effectify/clack';
+import { NodeVersionCheck, setMinimumNodeVersion } from 'effectify/nodeCheck';
 import pkgJson from '../package.json';
-import { CommandConfig } from './args.ts';
-import { type EffectStepFn, getContext } from './context.ts';
-import { dependencies } from './steps/dependencies.ts';
-import { git } from './steps/git.ts';
-import { intro as introStep } from './steps/intro.ts';
-import { next } from './steps/next.ts';
-import { projectName } from './steps/projectName.ts';
-import { template } from './steps/template.ts';
-import { verify } from './steps/verify.ts';
+import { CommandConfig } from './args';
+import { type EffectStepFn, getContext } from './context';
+import { dependencies } from './steps/dependencies';
+import { git } from './steps/git';
+import { intro as introStep } from './steps/intro';
+import { next } from './steps/next';
+import { projectName } from './steps/projectName';
+import { template } from './steps/template';
+import { verify } from './steps/verify';
 
-/**
- * Define the CLI command for the create-studiocms application
- */
-const command = Cli.Command.make(
+const command = Command.make(
 	'create-studiocms',
 	CommandConfig,
 	Effect.fn(function* (options) {
@@ -65,35 +67,17 @@ const command = Cli.Command.make(
 		// Exit successfully
 		process.exit(0);
 	})
-).pipe(Cli.Command.withDescription('Interactive StudioCMS project creation CLI'));
+).pipe(Command.withDescription('Create a new StudioCMS project'));
 
-/**
- * Set up the CLI application
- */
-const cli = Cli.Command.run(command, {
-	name: 'StudioCMS Project Creation CLI',
+const cli = Command.run(command, {
 	version: `v${pkgJson.version}`,
 });
 
-/**
- * Effect CLI Configuration Layer
- */
-const ConfigLive = Cli.CliConfig.layer({
-	showBuiltIns: true,
-});
-
-/**
- * Main Layer combining configuration and platform context
- */
-const MainLayer = Layer.mergeAll(ConfigLive, PlatformNode.NodeContext.layer);
-
-/**
- * Main entry point for the CLI application
- *
- * @returns An Effect that runs the CLI application
- */
-export const main = () =>
-	Effect.suspend(() => cli(process.argv)).pipe(
-		Effect.provide(MainLayer),
-		PlatformNode.NodeRuntime.runMain
+const program = () =>
+	setMinimumNodeVersion.pipe(
+		Effect.provide(NodeVersionCheck.Make({ major: 22, minor: 20 })),
+		Effect.andThen(cli.pipe(Effect.provide(NodeServices.layer))),
+		NodeRuntime.runMain
 	);
+
+program();

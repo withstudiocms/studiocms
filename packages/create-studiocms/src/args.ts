@@ -1,135 +1,77 @@
-import { Cli } from '@withstudiocms/effect/effect';
+import { Flag } from 'effect/cli';
 
-/**
- * CLI Argument for specifying the current working directory.
- */
-export const cwd = Cli.Options.text('cwd').pipe(
-	Cli.Options.withDefault(undefined),
-	Cli.Options.withAlias('c'),
-	Cli.Options.withDescription('Current working directory')
+export const cwd = Flag.String('cwd').pipe(
+	Flag.withAlias('c'),
+	Flag.withDefault(undefined),
+	Flag.withDescription('Current working directory')
 );
 
-/**
- * CLI Argument to enable dry run mode.
- *
- * When enabled, no actual changes will be made.
- */
-export const dryRun = Cli.Options.boolean('dry-run').pipe(
-	Cli.Options.withDefault(undefined),
-	Cli.Options.withAlias('d'),
-	Cli.Options.withDescription('Dry run mode')
+export const dryRun = Flag.Boolean('dry-run').pipe(
+	Flag.withAlias('d'),
+	Flag.withDefault(false),
+	Flag.withDescription('Enable dry run mode')
 );
 
-/**
- * CLI Argument to skip git initialization.
- *
- * When enabled, a git repository will not be initialized in the new project.
- */
-export const doNotInitGit = Cli.Options.boolean('do-not-init-git').pipe(
-	Cli.Options.withDefault(undefined),
-	Cli.Options.withDescription('Do not initialize a git repository in the new project')
+export const doNotInitGit = Flag.Boolean('do-not-init-git').pipe(
+	Flag.withDefault(undefined),
+	Flag.withDescription('Do not initialize a git repository')
 );
 
-/**
- * CLI Argument to skip installing project dependencies.
- *
- * When enabled, project dependencies will not be installed after setup.
- */
-export const doNotInstall = Cli.Options.boolean('do-not-install').pipe(
-	Cli.Options.withDefault(undefined),
-	Cli.Options.withDescription('Do not install project dependencies after setup')
+export const doNotInstall = Flag.Boolean('do-not-install').pipe(
+	Flag.withDefault(undefined),
+	Flag.withDescription('Do not install dependencies')
 );
 
-/**
- * CLI Argument to enable git initialization.
- *
- * When enabled, a git repository will be initialized in the new project.
- */
-export const git = Cli.Options.boolean('git').pipe(
-	Cli.Options.withDefault(undefined),
-	Cli.Options.withAlias('g'),
-	Cli.Options.withDescription('Initialize a git repository in the new project')
+export const git = Flag.Boolean('git').pipe(
+	Flag.withAlias('g'),
+	Flag.withDefault(undefined),
+	Flag.withDescription('Initialize a git repository')
 );
 
-/**
- * CLI Argument to install project dependencies.
- *
- * When enabled, project dependencies will be installed after setup.
- */
-export const install = Cli.Options.boolean('install').pipe(
-	Cli.Options.withDefault(undefined),
-	Cli.Options.withAlias('i'),
-	Cli.Options.withDescription('Install project dependencies after setup')
+export const install = Flag.Boolean('install').pipe(
+	Flag.withAlias('i'),
+	Flag.withDefault(undefined),
+	Flag.withDescription('Install dependencies')
 );
 
-/**
- * CLI Argument to answer "no" to all prompts.
- *
- * When enabled, all interactive prompts will be answered with "no".
- */
-export const no = Cli.Options.boolean('no').pipe(
-	Cli.Options.withDefault(undefined),
-	Cli.Options.withAlias('n'),
-	Cli.Options.withDescription('Answer "no" to all prompts')
+export const no = Flag.Boolean('no').pipe(
+	Flag.withAlias('n'),
+	Flag.withDefault(undefined),
+	Flag.withDescription('Answer "no" to all prompts')
 );
 
-/**
- * CLI Argument to answer "yes" to all prompts.
- *
- * When enabled, all interactive prompts will be answered with "yes".
- */
-export const yes = Cli.Options.boolean('yes').pipe(
-	Cli.Options.withDefault(undefined),
-	Cli.Options.withAlias('y'),
-	Cli.Options.withDescription('Answer "yes" to all prompts')
+export const yes = Flag.Boolean('yes').pipe(
+	Flag.withAlias('y'),
+	Flag.withDefault(undefined),
+	Flag.withDescription('Answer "yes" to all prompts')
 );
 
-/**
- * CLI Argument for specifying the project name.
- */
-export const projectName = Cli.Options.text('project-name').pipe(
-	Cli.Options.withDefault(undefined),
-	Cli.Options.withAlias('p'),
-	Cli.Options.withDescription('Name of the project to create')
+export const projectName = Flag.String('project-name').pipe(
+	Flag.withAlias('p'),
+	Flag.withDefault(undefined),
+	Flag.withDescription('Name of the project')
 );
 
-/**
- * CLI Argument to skip displaying banners.
- *
- * When enabled, banners will not be displayed during the setup process.
- */
-export const skipBanners = Cli.Options.boolean('skip-banners').pipe(
-	Cli.Options.withDefault(undefined),
-	Cli.Options.withAlias('quiet'),
-	Cli.Options.withDescription('Skip displaying banners during the setup process')
+export const skipBanners = Flag.Boolean('skip-banners').pipe(
+	Flag.withDefault(undefined),
+	Flag.withDescription('Skip displaying banners')
 );
 
-/**
- * CLI Argument for specifying the project template.
- */
-export const template = Cli.Options.text('template').pipe(
-	Cli.Options.withDefault(undefined),
-	Cli.Options.withAlias('t'),
-	Cli.Options.withDescription('Project template to use')
+export const template = Flag.String('template').pipe(
+	Flag.withAlias('t'),
+	Flag.withDefault(undefined),
+	Flag.withDescription('Project template to use')
 );
 
-/**
- * CLI Argument for specifying the template reference.
- */
-export const templateRef = Cli.Options.text('template-ref').pipe(
-	Cli.Options.withDefault(undefined),
-	Cli.Options.withAlias('r'),
-	Cli.Options.withDescription('Specific branch, tag, or commit of the template to use')
+export const templateRef = Flag.String('template-ref').pipe(
+	Flag.withAlias('r'),
+	Flag.withDefault(undefined),
+	Flag.withDescription('Reference for the project template')
 );
 
-/**
- * CLI Argument to enable debug mode.
- *
- * When enabled, more verbose logging will be provided.
- */
-export const debug = Cli.Options.boolean('debug').pipe(
-	Cli.Options.withDefault(undefined),
-	Cli.Options.withDescription('Enable debug mode for more verbose logging')
+export const debug = Flag.Boolean('debug').pipe(
+	Flag.withDefault(undefined),
+	Flag.withDescription('Enable debug mode')
 );
 
 /**
