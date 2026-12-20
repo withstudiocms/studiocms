@@ -35,7 +35,7 @@ const registry = await Effect.runPromise(
   Effect.gen(function* () {
     const registry = yield* ComponentRegistry;
     return registry;
-  }).pipe(Effect.provide(ComponentRegistry.Default))
+  }).pipe(Effect.provide(ComponentRegistry.Make()))
 );
 
 // Register a component from an Astro file

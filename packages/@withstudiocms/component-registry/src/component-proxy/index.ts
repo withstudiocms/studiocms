@@ -2,10 +2,10 @@ import type { SSRResult } from 'astro';
 import { jsx } from 'astro/jsx-runtime';
 import { renderJSX } from 'astro/runtime/server/jsx.js';
 import { __unsafeHTML } from 'ultrahtml';
-import type { AstroComponentChildren, AstroProps, ComponentType } from '../types.js';
-import { decode } from './decoder/index.js';
+import type { AstroComponentChildren, AstroProps, ComponentType } from '../types';
+import { decode } from './decoder/index';
 
-export * from './decoder/index.js';
+export * from './decoder/index';
 
 interface TestProps {
 	renderJSX: typeof renderJSX;

@@ -1,4 +1,4 @@
-import { type DecodingMode, decodeHTML, decodeXML } from './util.js';
+import { type DecodingMode, decodeHTML, decodeXML } from './util';
 
 /** The level of entities to support. */
 export enum EntityLevel {

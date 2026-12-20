@@ -2,8 +2,51 @@ import { type Transformer, transform } from 'ultrahtml';
 import type { SanitizeOptions } from 'ultrahtml/transformers/sanitize';
 import sanitize from 'ultrahtml/transformers/sanitize';
 import swap from 'ultrahtml/transformers/swap';
-import type { ComponentType } from './types.js';
-import { dedent } from './utils.js';
+import type { ComponentType } from './types';
+import { dedent } from './utils';
+
+/**
+ * List of 'on' HTML event attributes that should be dropped during sanitization.
+ */
+const onAttributes = [
+	'click',
+	'dblclick',
+	'mouseup',
+	'mousedown',
+	'mouseenter',
+	'mouseleave',
+	'mouseover',
+	'mouseout',
+	'contextmenu',
+	'keydown',
+	'keyup',
+	'load',
+	'error',
+	'scroll',
+	'focus',
+	'blur',
+];
+
+/**
+ * Default sanitization options used when transforming HTML.
+ */
+export const defaultSanitizeOptions: SanitizeOptions = {
+	dropElements: [
+		'script',
+		'iframe',
+		'frame',
+		'frameset',
+		'object',
+		'embed',
+		'applet',
+		'noscript',
+		'noembed',
+		'noframes',
+	],
+	dropAttributes: Object.fromEntries(onAttributes.map((attr) => [`on${attr}`, ['*']])),
+	allowComponents: true,
+	allowCustomElements: true,
+};
 
 /**
  * Transforms the provided HTML string by applying sanitization and component swapping.
@@ -23,7 +66,12 @@ export async function transformHTML(
 		// We enable allowComponents and allowCustomElements to ensure that custom components are not stripped out during sanitization.
 		// This is important because the swap transformer relies on these elements being present to perform the component swapping.
 		// Users can still control other aspects of sanitization via the sanitizeOpts parameter.
-		sanitize({ ...sanitizeOpts, allowComponents: true, allowCustomElements: true }),
+		sanitize({
+			...defaultSanitizeOptions,
+			...sanitizeOpts,
+			allowComponents: true,
+			allowCustomElements: true,
+		}),
 		swap(components),
 		...(transformers ?? []),
 	];

@@ -4,14 +4,14 @@ import { name } from 'virtual:component-registry-internal-proxy/name';
 import type { SSRResult } from 'astro';
 import type { Transformer } from 'ultrahtml';
 import type { SanitizeOptions } from 'ultrahtml/transformers/sanitize';
-import { createComponentProxy } from './component-proxy/index.js';
-import { toComponentProxyError } from './errors.js';
-import { transformHTML } from './transform-html.js';
-import type { ComponentRegistryEntry } from './types.js';
-import { convertUnderscoresToHyphens } from './utils.js';
+import { createComponentProxy } from './component-proxy/index';
+import { toComponentProxyError } from './errors';
+import { transformHTML } from './transform-html';
+import type { ComponentRegistryEntry } from './types';
+import { convertUnderscoresToHyphens } from './utils';
 
-export type { ComponentRegistryEntry } from './types.js';
-export * from './utils.js';
+export type { ComponentRegistryEntry } from './types';
+export * from './utils';
 export { componentProps };
 
 /**
