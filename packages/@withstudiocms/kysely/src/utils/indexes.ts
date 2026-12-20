@@ -1,10 +1,10 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: allow dynamic stuff */
 import { Effect } from 'effect';
 import type { Kysely } from 'kysely';
-import { SqlError } from './errors.js';
-import { getDialect, indexExists } from './introspection.js';
-import { makeSql } from './sql.js';
-import type { TableDefinition } from './types.js';
+import { SqlError } from './errors';
+import { getDialect, indexExists } from './introspection';
+import { makeSql } from './sql';
+import type { TableDefinition } from './types';
 /* v8 ignore start */
 
 /**

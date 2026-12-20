@@ -1,80 +1,125 @@
-import { Effect } from '@withstudiocms/effect';
-import { Scrypt as _Scrypt, ScryptConfigOptions } from '@withstudiocms/effect/scrypt';
 import * as allure from 'allure-js-commons';
-import { describe, expect, test, vi } from 'vitest';
-import { PasswordModConfigFinal } from '../src/config.js';
-import { makeScrypt } from '../src/index.js';
+import { Effect } from 'effect';
+import { describe, expect, test } from 'vitest';
+import type { RawAuthKitConfig } from '../src/config.js';
+import { AuthKit } from '../src/index.js';
 import { parentSuiteName, sharedTags } from './test-utils.js';
 
-const localSuiteName = 'Default Module Tests';
+const localSuiteName = 'AuthKit Service Tests';
 
 // Generate a 16-byte base64 key for AES-128-GCM
 const keyBytes = new Uint8Array(16);
 for (let i = 0; i < 16; i++) keyBytes[i] = i + 1;
 const CMS_ENCRYPTION_KEY = Buffer.from(keyBytes).toString('base64');
 
-describe(parentSuiteName, () => {
-	const validConfig = PasswordModConfigFinal({
-		scrypt: ScryptConfigOptions({
-			encryptionKey: CMS_ENCRYPTION_KEY,
-			keylen: 64,
-			options: { N: 16384, r: 8, p: 1 },
+const config: RawAuthKitConfig = {
+	CMS_ENCRYPTION_KEY,
+	session: {
+		expTime: 60 * 60 * 1000,
+		cookieName: 'auth_session',
+		sessionTools: {
+			createSession: async (session) => session,
+			sessionAndUserData: async () => undefined,
+			deleteSession: async () => {},
+			updateSession: async (_sessionId, session) => session,
+		},
+	},
+	userTools: {
+		idGenerator: () => 'test-user-id',
+		createLocalUser: async (data) => ({
+			...data,
+			createdAt: new Date(data.createdAt ?? data.updatedAt),
+			updatedAt: new Date(data.updatedAt),
 		}),
-	});
+		createOAuthUser: async ({ userId, provider, providerUserId }) => ({
+			userId,
+			provider,
+			providerUserId,
+		}),
+		updateLocalUser: async (_userId, data) => ({
+			...data,
+			createdAt: new Date(),
+			updatedAt: new Date(data.updatedAt),
+		}),
+		getUserById: async () => undefined,
+		getUserByEmail: async () => undefined,
+		getCurrentPermissions: async () => null,
+	},
+};
 
-	test('Scrypt - makeScrypt creates Scrypt instance with valid config', async () => {
+const authKit = await Effect.runPromise(AuthKit.pipe(Effect.provide(AuthKit.Make(config))));
+
+describe(parentSuiteName, () => {
+	test('AuthKit - exposes all four services', async () => {
 		await allure.parentSuite(parentSuiteName);
 		await allure.suite(localSuiteName);
-		await allure.subSuite('makeScrypt Tests');
+		await allure.subSuite('Service Composition Tests');
 		await allure.tags(...sharedTags);
 
-		await allure.step('Should create Scrypt instance without error', async () => {
-			const effect = makeScrypt(validConfig);
-			const scryptInstance = await Effect.runPromise(effect);
-			const result = await Effect.runPromise(scryptInstance);
-
-			expect(result).toBeDefined();
-			expect(typeof result).toBe('object');
-			expect(result).toHaveProperty('run');
-			expect(typeof result.run).toBe('function');
+		await allure.step('Should provide Encryption, Password, Session, and User', async () => {
+			expect(Object.keys(authKit).sort()).toEqual(['Encryption', 'Password', 'Session', 'User']);
 		});
 	});
 
-	test('Scrypt - makeScrypt test hash succeeds', async () => {
+	test('AuthKit - encrypts and decrypts strings', async () => {
 		await allure.parentSuite(parentSuiteName);
 		await allure.suite(localSuiteName);
-		await allure.subSuite('makeScrypt Tests');
+		await allure.subSuite('Encryption Integration Tests');
 		await allure.tags(...sharedTags);
 
-		await allure.step('Should hash password successfully', async () => {
-			const effect = makeScrypt(validConfig);
-			const scryptInstance = await Effect.runPromise(effect);
-			const result = await Effect.runPromise(scryptInstance);
+		await allure.step('Should round-trip a string through encryption', async () => {
+			const encrypted = await Effect.runPromise(authKit.Encryption.encryptString('auth-kit test'));
+			const decrypted = await Effect.runPromise(authKit.Encryption.decryptToString(encrypted));
 
-			const testhash = (await Effect.runPromise(result.run('testpassword'))).toString('hex');
-
-			expect(typeof testhash).toBe('string');
-			expect(testhash).toMatch(/[a-f0-9]+$/);
+			expect(decrypted).toBe('auth-kit test');
 		});
 	});
 
-	test('Scrypt - makeScrypt returns error with invalid config', async () => {
+	test('AuthKit - hashes and verifies passwords', async () => {
 		await allure.parentSuite(parentSuiteName);
 		await allure.suite(localSuiteName);
-		await allure.subSuite('makeScrypt Tests');
+		await allure.subSuite('Password Integration Tests');
 		await allure.tags(...sharedTags);
 
-		vi.spyOn(_Scrypt, 'makeLive').mockImplementation(() => {
-			throw new Error('scrypt config error');
-		});
-
-		await allure.step('Should return error when Scrypt.makeLive fails', async () => {
-			const effect = makeScrypt(validConfig);
-			await expect(Effect.runPromise(effect)).rejects.toThrow(
-				/Failed to create Scrypt instance: scrypt config error/
+		await allure.step('Should verify the password used to create the hash', async () => {
+			const hash = await Effect.runPromise(authKit.Password.hashPassword('test-password-123'));
+			const verified = await Effect.runPromise(
+				authKit.Password.verifyPasswordHash(hash, 'test-password-123')
 			);
-		});
 
-		vi.restoreAllMocks();
+			expect(verified).toBe(true);
+		});
+	});
+
+	test('AuthKit - generates session tokens', async () => {
+		await allure.parentSuite(parentSuiteName);
+		await allure.suite(localSuiteName);
+		await allure.subSuite('Session Integration Tests');
+		await allure.tags(...sharedTags);
+
+		await allure.step('Should generate a base32 session token', async () => {
+			const token = await Effect.runPromise(authKit.Session.generateSessionToken());
+
+			expect(token).toMatch(/^[a-z2-7]+$/);
+			expect(token).toHaveLength(32);
+		});
+	});
+
+	test('AuthKit - applies user permission levels', async () => {
+		await allure.parentSuite(parentSuiteName);
+		await allure.suite(localSuiteName);
+		await allure.subSuite('User Integration Tests');
+		await allure.tags(...sharedTags);
+
+		await allure.step('Should allow an admin to satisfy editor permissions', async () => {
+			const isAllowed = await Effect.runPromise(
+				authKit.User.isUserAllowed(
+					{ isLoggedIn: true, user: null, permissionLevel: 'admin' },
+					'editor'
+				)
+			);
+
+			expect(isAllowed).toBe(true);
+		});
 	});
 });

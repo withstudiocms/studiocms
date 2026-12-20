@@ -1,5 +1,5 @@
-import { Effect, runEffect } from '@withstudiocms/effect';
 import * as allure from 'allure-js-commons';
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 import { PropsParser } from '../../src/registry/PropsParser.js';
 import { parentSuiteName, sharedTags } from '../test-utils.js';
@@ -7,7 +7,7 @@ import { parentSuiteName, sharedTags } from '../test-utils.js';
 const localSuiteName = 'Props Parser Tests';
 
 describe(parentSuiteName, async () => {
-	const parser = await runEffect(PropsParser.pipe(Effect.provide(PropsParser.Default)));
+	const parser = await Effect.runPromise(PropsParser.pipe(Effect.provide(PropsParser.Make())));
 
 	test('PropsParser - parseComponentProps - parse interface props with JSDoc', async () => {
 		await allure.parentSuite(parentSuiteName);
@@ -32,7 +32,7 @@ describe(parentSuiteName, async () => {
                     enabled?: boolean;
                 }
             `;
-			const result = await runEffect(parser.parseComponentProps(source));
+			const result = await Effect.runPromise(parser.parseComponentProps(source));
 			expect(result).toHaveLength(1);
 			expect(result[0].name).toBe('Props');
 			expect(result[0].props).toEqual(
@@ -64,7 +64,7 @@ describe(parentSuiteName, async () => {
 					bar?: number;
 				}
 			`;
-			const result = await runEffect(parser.parseComponentProps(source));
+			const result = await Effect.runPromise(parser.parseComponentProps(source));
 			expect(result).toHaveLength(1);
 			expect(result[0].name).toBe('Props');
 			expect(result[0].props).toEqual(
@@ -91,7 +91,7 @@ export interface Props {
 }
 const { title } = Astro.props;
 ---`;
-			const result = await runEffect(parser.extractPropsFromAstroFile(astro));
+			const result = await Effect.runPromise(parser.extractPropsFromAstroFile(astro));
 			expect(result).toContain('interface Props');
 			expect(result).toContain('title: string');
 		});
@@ -112,7 +112,7 @@ export type Props = {
 }
 const { count } = Astro.props;
 ---`;
-			const result = await runEffect(parser.extractPropsFromAstroFile(astro));
+			const result = await Effect.runPromise(parser.extractPropsFromAstroFile(astro));
 			expect(result).toContain('type Props');
 			expect(result).toContain('count: number');
 		});
@@ -133,7 +133,7 @@ const { count } = Astro.props;
 			await allure.tags(...sharedTags);
 
 			await allure.step('Extract Props from Astro File and expect empty result', async (ctx) => {
-				const result = await runEffect(parser.extractPropsFromAstroFile(astro));
+				const result = await Effect.runPromise(parser.extractPropsFromAstroFile(astro));
 				expect(result).toEqual('');
 				await ctx.parameter('result', result === '' ? 'empty string' : result);
 			});

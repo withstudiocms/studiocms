@@ -1,6 +1,6 @@
-import { fromCodePoint, replaceCodePoint } from './decode-codepoint.js';
-import { htmlDecodeTree } from './decode-data-html.js';
-import { xmlDecodeTree } from './decode-data-xml.js';
+import { fromCodePoint, replaceCodePoint } from './decode-codepoint';
+import { htmlDecodeTree } from './decode-data-html';
+import { xmlDecodeTree } from './decode-data-xml';
 
 enum CharCodes {
 	NUM = 35, // "#"

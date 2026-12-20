@@ -32,14 +32,15 @@ const projectsWithTests: { scope?: string; names: string[] }[] = [
 		scope: 'withstudiocms',
 		names: [
 			'auth-kit',
-			'buildkit',
 			'cli-kit',
 			'component-registry',
 			'config-utils',
-			'effect',
 			'internal_helpers',
 			'template-lang',
 			'kysely',
+			// Deprecated/To be removed
+			// 		'buildkit',
+			// 		'effect',
 		],
 	},
 	{

@@ -1,8 +1,9 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: allowed for tests */
-import { Effect, runEffect } from '@withstudiocms/effect';
+
 import * as allure from 'allure-js-commons';
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
-import { Session } from '../../src/modules/session.js';
+import { SessionService } from '../../src/modules/session.js';
 import type { SessionConfig } from '../../src/types.js';
 import { makeSessionId } from '../../src/utils/session.js';
 import { parentSuiteName, sharedTags } from '../test-utils.js';
@@ -34,7 +35,7 @@ const fakeUser = {
 };
 const fakeSessionAndUser = {
 	session: {
-		id: await runEffect(makeSessionId('valid-session-token')),
+		id: await Effect.runPromise(makeSessionId('valid-session-token')),
 		userId: fakeSession.userId,
 		expiresAt: fakeSession.expiresAt,
 	},
@@ -60,7 +61,8 @@ const config: SessionConfig = {
 };
 
 describe(parentSuiteName, async () => {
-	const service = await Effect.runPromise(Session(config));
+	const serviceLayer = SessionService.Make(config);
+	const service = await Effect.runPromise(SessionService.pipe(Effect.provide(serviceLayer)));
 
 	test('Session Module - generateSessionToken returns a base32 string', async () => {
 		await allure.parentSuite(parentSuiteName);
@@ -69,7 +71,7 @@ describe(parentSuiteName, async () => {
 		await allure.tags(...sharedTags);
 
 		await allure.step('Should return a valid base32 string', async (ctx) => {
-			const token = await runEffect(service.generateSessionToken());
+			const token = await Effect.runPromise(service.generateSessionToken());
 			await ctx.parameter('generated token', token);
 			expect(typeof token).toBe('string');
 			expect(token).toMatch(/^[a-z2-7]+$/); // base32 chars
@@ -87,7 +89,7 @@ describe(parentSuiteName, async () => {
 		const userId = 'user-id';
 
 		await allure.step('Should create a session with correct userId and expiration', async () => {
-			const session = await runEffect(service.createSession(token, userId));
+			const session = await Effect.runPromise(service.createSession(token, userId));
 			expect(session.userId).toBe(userId);
 			expect(session.expiresAt).toBeInstanceOf(Date);
 		});
@@ -102,7 +104,7 @@ describe(parentSuiteName, async () => {
 		const invalidToken = 'invalid-session-id';
 
 		await allure.step('Should return null session and user for invalid token', async () => {
-			const result = await runEffect(service.validateSessionToken(invalidToken));
+			const result = await Effect.runPromise(service.validateSessionToken(invalidToken));
 			expect(result.session).toBeNull();
 			expect(result.user).toBeNull();
 		});
@@ -117,7 +119,7 @@ describe(parentSuiteName, async () => {
 		const validToken = 'valid-session-token';
 
 		await allure.step('Should return session and user for valid token', async () => {
-			const result = await runEffect(service.validateSessionToken(validToken));
+			const result = await Effect.runPromise(service.validateSessionToken(validToken));
 			expect(result.session).toEqual(fakeSessionAndUser.session);
 			expect(result.user).toEqual(fakeSessionAndUser.user);
 		});
@@ -137,10 +139,12 @@ describe(parentSuiteName, async () => {
 			},
 		};
 		const customConfig = { ...config, sessionTools: customTools };
-		const customService = await Effect.runPromise(Session(customConfig));
+		const customService = await Effect.runPromise(
+			SessionService.pipe(Effect.provide(SessionService.Make(customConfig)))
+		);
 
 		await allure.step('Should call deleteSession', async () => {
-			await runEffect(customService.invalidateSession('session-id'));
+			await Effect.runPromise(customService.invalidateSession('session-id'));
 			expect(called).toBe(true);
 		});
 	});
@@ -165,7 +169,7 @@ describe(parentSuiteName, async () => {
 		};
 
 		await allure.step('Should set the session cookie on context', async () => {
-			await runEffect(
+			await Effect.runPromise(
 				service.setSessionTokenCookie(context as any, 'token', new Date(Date.now() + 1000), true)
 			);
 			expect(cookieSet).toBe(true);
@@ -189,7 +193,7 @@ describe(parentSuiteName, async () => {
 		};
 
 		await allure.step('Should set cookie with empty value and maxAge 0', async () => {
-			await runEffect(service.deleteSessionTokenCookie(context as any, true));
+			await Effect.runPromise(service.deleteSessionTokenCookie(context as any, true));
 			expect(opts.maxAge).toBe(0);
 			expect(opts.httpOnly).toBeTruthy();
 		});
@@ -215,7 +219,7 @@ describe(parentSuiteName, async () => {
 		};
 
 		await allure.step('Should set the OAuth session cookie on context', async () => {
-			await runEffect(
+			await Effect.runPromise(
 				service.setOAuthSessionTokenCookie(context as any, 'oauth_cookie', 'oauth_value', true)
 			);
 			expect(called).toBe(true);
@@ -238,8 +242,7 @@ describe(parentSuiteName, async () => {
 		};
 
 		await allure.step('Should create user session and set cookie', async () => {
-			const service = await Effect.runPromise(Session(config));
-			await runEffect(service.createUserSession('user-id', context as any, true));
+			await Effect.runPromise(service.createUserSession('user-id', context as any, true));
 			expect(cookieSet).toBe(true);
 		});
 	});
