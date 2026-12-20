@@ -1,13 +1,12 @@
-import { HttpApi, HttpApiGroup } from '@effect/platform';
-import { Description, License, Title, Transform, Version } from '@effect/platform/OpenApi';
+import { HttpApi, HttpApiGroup } from 'effect/http-api';
+import { Description, License, Title, Transform, Version } from 'effect/http-api/OpenApi';
 import pkg from '../../package.json';
-import { StudioCMSLicenseAnnotation, StudioCMSTransformAnnotation } from '../consts.js';
-import { AuthAPIError } from './errors.js';
-import { forgotPasswordPost, loginPost, logoutPost, registerPost } from './routes/basePaths.js';
-import { oAuthCallbackGet, oAuthIndexGet } from './routes/oAuthPaths.js';
+import { StudioCMSLicenseAnnotation, StudioCMSTransformAnnotation } from '../consts';
+import { forgotPasswordPost, loginPost, logoutPost, registerPost } from './routes/basePaths';
+import { oAuthCallbackGet, oAuthIndexGet } from './routes/oAuthPaths';
 
-export * from './errors.js';
-export * from './schemas.js';
+export * from './errors';
+export * from './schemas';
 
 /**
  * Authentication API specification group for StudioCMS.
@@ -35,7 +34,6 @@ export class AuthApi extends HttpApiGroup.make('auth')
 	.add(loginPost)
 	.add(logoutPost)
 	.add(registerPost)
-	.addError(AuthAPIError, { status: 500 })
 	.prefix('/auth') {}
 
 /**
@@ -51,7 +49,6 @@ export class OAuthAPI extends HttpApiGroup.make('oauth')
 	.annotate(License, StudioCMSLicenseAnnotation)
 	.add(oAuthIndexGet)
 	.add(oAuthCallbackGet)
-	.addError(AuthAPIError, { status: 500 })
 	.prefix('/auth') {}
 
 /**
