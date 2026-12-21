@@ -70,7 +70,7 @@ const command = Command.make(
 ).pipe(Command.withDescription('Create a new StudioCMS project'));
 
 const cli = Command.run(command, {
-	version: `v${pkgJson.version}`,
+	version: pkgJson.version,
 });
 
 const program = () =>

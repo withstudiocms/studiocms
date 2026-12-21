@@ -54,6 +54,7 @@ export const projectName = Flag.String('project-name').pipe(
 
 export const skipBanners = Flag.Boolean('skip-banners').pipe(
 	Flag.withDefault(undefined),
+	Flag.withAlias('quiet'),
 	Flag.withDescription('Skip displaying banners')
 );
 
