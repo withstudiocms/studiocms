@@ -3,8 +3,8 @@ import path from 'node:path';
 import { styleText } from 'node:util';
 import { downloadTemplate } from '@bluwy/giget-core';
 import { StudioCMSColorwayError, StudioCMSColorwayInfo } from '@withstudiocms/cli-kit/colors';
-import { log, select } from '@withstudiocms/effect/clack';
 import { Effect } from 'effect';
+import { log, select } from 'effectify/clack';
 import { CLIError, type Context, type EffectStepFn } from '../context.ts';
 
 /**
@@ -71,7 +71,7 @@ export const template: EffectStepFn = Effect.fn('template')(
 							yield* copyTemplate(ctx.template!, ctx);
 							message('Template complete');
 						}).pipe(
-							Effect.catchAll(
+							Effect.catch(
 								Effect.fn(function* (err) {
 									yield* log.error(`Error: ${err instanceof Error ? err.message : String(err)}`);
 									process.exit(1);
@@ -158,7 +158,7 @@ const copyTemplate = Effect.fn('copyTemplate')(
 					}
 					yield* log
 						.error(StudioCMSColorwayError(`Error: ${err.toString()}`))
-						.pipe(Effect.catchAll(Effect.logError));
+						.pipe(Effect.catch(Effect.logError));
 					return yield* err;
 				})
 			)

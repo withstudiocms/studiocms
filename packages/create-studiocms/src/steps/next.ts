@@ -7,8 +7,8 @@ import {
 	StudioCMSColorwayInfoBg,
 } from '@withstudiocms/cli-kit/colors';
 import { boxen, label } from '@withstudiocms/cli-kit/messages';
-import { log, outro } from '@withstudiocms/effect/clack';
-import { Effect } from '@withstudiocms/effect/effect';
+import { Effect } from 'effect';
+import { log, outro } from 'effectify/clack';
 import type { Context } from '../context.ts';
 
 /**

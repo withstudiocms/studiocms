@@ -1,8 +1,8 @@
 import path from 'node:path';
 import { styleText } from 'node:util';
 import { StudioCMSColorwayInfo, StudioCMSColorwayWarn } from '@withstudiocms/cli-kit/colors';
-import { log, text } from '@withstudiocms/effect/clack';
 import { Effect } from 'effect';
+import { log, text } from 'effectify/clack';
 import { CLIError, type Context, type EffectStepFn } from '../context.ts';
 import { generateProjectName } from '../utils/project-name.ts';
 import { isEmpty, toValidName } from './_shared.ts';
