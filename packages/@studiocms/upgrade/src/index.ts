@@ -50,7 +50,7 @@ const command = Command.make(
 							catch: () => new CLIError({ cause: 'Failed to display goodbye message' }),
 						})
 					),
-					Effect.andThen(Effect.succeed(context.exit(0)))
+					Effect.andThen(Effect.sync(() => context.exit(0)))
 				)
 			),
 			Effect.catch((error) => Effect.logError(`Unexpected error: ${error}`))
@@ -62,7 +62,7 @@ const command = Command.make(
  * Run the CLI command
  */
 const cli = Command.run(command, {
-	version: `v${pkgJson.version}`,
+	version: pkgJson.version,
 });
 
 /**
