@@ -37,11 +37,13 @@ const command = Command.make(
 			Effect.flatMap(([context]) =>
 				Effect.forEach(steps, (step) => step(context)).pipe(
 					Effect.andThen(
-						context.tasks.length > 0
-							? Effect.logDebug(`Running ${context.tasks.length} tasks...`).pipe(
-									Effect.andThen(tasks(context.tasks))
-								)
-							: Effect.void
+						Effect.suspend(() =>
+							context.tasks.length > 0
+								? Effect.logDebug(`Running ${context.tasks.length} tasks...`).pipe(
+										Effect.andThen(tasks(context.tasks))
+									)
+								: Effect.void
+						)
 					),
 					Effect.andThen(
 						Effect.tryPromise({
