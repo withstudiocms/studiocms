@@ -189,7 +189,7 @@ export const verify: EffectStepFn = Effect.fn('verify')((context: Context) =>
 						)
 						.pipe(
 							Effect.andThen(note('https://github.com/withstudiocms/studiocms/releases', 'check')),
-							Effect.andThen(Effect.succeed(context.exit(1)))
+							Effect.andThen(Effect.sync(() => context.exit(1)))
 						)
 		),
 		Effect.catchTag('ClackError', (error) =>

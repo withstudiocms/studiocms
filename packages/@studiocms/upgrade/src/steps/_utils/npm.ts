@@ -104,10 +104,8 @@ export const isOnline = (dryRun: boolean) =>
 							() => false
 						);
 					}).pipe(
-						Effect.catch((error) =>
-							Effect.logError(`Error checking online status: ${String(error)}`).pipe(
-								Effect.andThen(Effect.void)
-							)
+						Effect.catch(
+							(error) => new CLIError({ cause: `Error checking online status: ${String(error)}` })
 						),
 						Effect.andThen(Effect.succeed(registry))
 					)
