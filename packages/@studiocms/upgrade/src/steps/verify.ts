@@ -175,7 +175,7 @@ export const verify: EffectStepFn = Effect.fn('verify')((context: Context) =>
 						? Effect.void
 						: log
 								.error('StudioCMS installation not found in the current directory.')
-								.pipe(Effect.andThen(Effect.succeed(context.exit(1))))
+								.pipe(Effect.andThen(Effect.promise(() => context.exit(1))))
 				),
 				Effect.andThen(verifyVersions(context, registry))
 			)
@@ -189,7 +189,7 @@ export const verify: EffectStepFn = Effect.fn('verify')((context: Context) =>
 						)
 						.pipe(
 							Effect.andThen(note('https://github.com/withstudiocms/studiocms/releases', 'check')),
-							Effect.andThen(Effect.sync(() => context.exit(1)))
+							Effect.andThen(Effect.promise(() => context.exit(1)))
 						)
 		),
 		Effect.catchTag('ClackError', (error) =>
