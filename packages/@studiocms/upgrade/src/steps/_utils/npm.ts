@@ -94,7 +94,7 @@ export const getRegistry = Effect.gen(function* () {
  */
 export const isOnline = (dryRun: boolean) =>
 	Effect.fn(
-		(registry: string): Effect.Effect<string | undefined, never, never> =>
+		(registry: string): Effect.Effect<string | undefined, CLIError, never> =>
 			dryRun
 				? Effect.succeed(registry)
 				: Effect.tryPromise(() => {
@@ -107,7 +107,9 @@ export const isOnline = (dryRun: boolean) =>
 						Effect.catch(
 							(error) => new CLIError({ cause: `Error checking online status: ${String(error)}` })
 						),
-						Effect.andThen(Effect.succeed(registry))
+						Effect.flatMap((online) =>
+							online ? Effect.succeed(registry) : Effect.fail(new CLIError({ cause: 'Offline' }))
+						)
 					)
 	);
 

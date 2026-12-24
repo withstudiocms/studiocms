@@ -52,7 +52,7 @@ const command = Command.make(
 							catch: () => new CLIError({ cause: 'Failed to display goodbye message' }),
 						})
 					),
-					Effect.andThen(Effect.sync(() => context.exit(0)))
+					Effect.andThen(Effect.promise(() => context.exit(0)))
 				)
 			),
 			Effect.catch((error) => Effect.logError(`Unexpected error: ${error}`))
