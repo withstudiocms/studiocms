@@ -87,8 +87,8 @@
   },
   "devDependencies": {
     "@actions/core": "^3.0.1",
-    "@allurereport/plugin-awesome": "^3.33.0",
-    "@biomejs/biome": "^2.6.9",
+    "@allurereport/plugin-awesome": "^3.34.1",
+    "@biomejs/biome": "^2.6.12",
     "@changesets/changelog-github": "^0.7.0",
     "@changesets/cli": "^2.31.1",
     "@changesets/config": "^3.1.4",
@@ -101,12 +101,12 @@
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "^3.2.4",
     "@withstudiocms/buildkit": "workspace:^",
-    "allure": "^3.33.0",
-    "allure-js-commons": "^3.15.0",
-    "allure-vitest": "^3.15.0",
+    "allure": "^3.34.1",
+    "allure-js-commons": "^3.16.0",
+    "allure-vitest": "^3.16.0",
     "execa": "^10.2.1",
-    "knip": "^6.48.0",
-    "pkg-pr-new": "^0.0.94",
+    "knip": "^6.57.0",
+    "pkg-pr-new": "^0.0.96",
     "publint": "^0.3.25",
     "studiocms": "workspace:^",
     "tinyglobby": "catalog:",
@@ -115,6 +115,6 @@
     "tsdown": "catalog:",
     "vite": "catalog:astrojs-current",
     "vitest": "^3.2.4",
-    "jsdom": "^31.0.1"
+    "jsdom": "^31.3.0"
   }
 }
