@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { styleText } from 'node:util';
 import { label, random, randomBetween, sleep } from '@withstudiocms/cli-kit/messages';
 import { shell } from '@withstudiocms/cli-kit/utils';
-import { confirm, isCancel, log, note } from '@withstudiocms/effect/clack';
 import { Effect } from 'effect';
+import { confirm, isCancel, log, note } from 'effectify/clack';
 import { resolveCommand } from 'package-manager-detector';
 import terminalLink from 'terminal-link';
 import { CLIError, type Context, type EffectStepFn, type PackageInfo } from '../context.ts';
@@ -42,7 +42,7 @@ export const install: EffectStepFn = Effect.fn('install')(
 				try: () => sleep(randomBetween(50, 150)),
 				catch: () =>
 					new CLIError({ cause: `Failed during install logging for ${packageInfo.name}` }),
-			}).pipe(Effect.catchAll((error) => Effect.logError(String(error))));
+			}).pipe(Effect.catch((error) => Effect.logError(String(error))));
 		}
 
 		// If nothing to install, exit early
