@@ -3,7 +3,7 @@
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
 import { StudioCMSColorwayBg } from '@withstudiocms/cli-kit/colors';
 import { label, random, say } from '@withstudiocms/cli-kit/messages';
-import { Effect } from 'effect';
+import { Cause, Effect } from 'effect';
 import { Command } from 'effect/cli';
 import { intro, tasks } from 'effectify/clack';
 import { NodeVersionCheck, setMinimumNodeVersion } from 'effectify/nodeCheck';
@@ -55,7 +55,11 @@ const command = Command.make(
 					Effect.andThen(Effect.promise(() => context.exit(0)))
 				)
 			),
-			Effect.catch((error) => Effect.logError(`Unexpected error: ${error}`))
+			Effect.catchCause((cause) =>
+				Effect.logError('Unexpected Error:', Cause.pretty(cause)).pipe(
+					Effect.andThen(Effect.promise(() => process.exit(1)))
+				)
+			)
 		)
 	)
 ).pipe(Command.withDescription('StudioCMS CLI Upgrade Utility'));
