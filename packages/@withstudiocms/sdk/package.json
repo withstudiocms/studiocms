@@ -60,13 +60,13 @@
   "type": "module",
   "dependencies": {
     "diff": "catalog:",
-    "diff2html": "^3.4.56"
+    "diff2html": "^3.8.22"
   },
   "devDependencies": {
     "@types/node": "catalog:",
     "@withstudiocms/effect": "workspace:^",
     "@withstudiocms/kysely": "workspace:^",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   },
   "peerDependencies": {
     "@withstudiocms/effect": "workspace:^",
