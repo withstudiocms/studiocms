@@ -13,30 +13,33 @@
 	"bugs": "https://github.com/withstudiocms/studiocms/issues",
 	"homepage": "https://studiocms.dev",
 	"bin": {
-		"create-studiocms": "./create-studiocms.mjs"
+		"create-studiocms": "./dist/index.mjs"
 	},
 	"scripts": {
 		"build": "tsdown --config tsdown.config.ts --clean",
-		"cli:test": "pnpm build && node ./create-studiocms.mjs",
+		"cli:test": "pnpm build && node ./dist/index.mjs",
 		"effect-check": "pnpm effect-language-service diagnostics --project tsconfig.tspc.json",
 		"ci:effect-check": "pnpm effect-check --format github-actions",
 		"typecheck": "tspc -p tsconfig.tspc.json"
 	},
 	"files": [
-		"create-studiocms.mjs",
-		"dist"
+		"dist",
+		"LICENSE",
+		"CHANGELOG.md",
+		"README.md"
 	],
 	"devDependencies": {
 		"@bluwy/giget-core": "^0.1.7",
+		"@effect/platform-node": "catalog:effect",
 		"@types/semver": "catalog:",
 		"@withstudiocms/cli-kit": "workspace:^",
-		"@withstudiocms/effect": "workspace:^",
 		"effect": "catalog:effect",
+		"effectify": "workspace:^",
 		"package-json": "^10.0.1",
 		"semver": "catalog:"
 	},
 	"engines": {
-		"node": "^20.3.0 || >=22.0.0"
+		"node": ">=22.20.0"
 	},
 	"publishConfig": {
 		"provenance": true

@@ -1,11 +1,7 @@
-import { Data, Effect } from '@withstudiocms/effect';
 import { createTwoFilesPatch as diffCreateTwoFilesPatch } from 'diff';
 import { type Diff2HtmlConfig, html } from 'diff2html';
-
-/**
- * Custom error class for diff-related operations in the SDK.
- */
-export class DiffError extends Data.TaggedError('DiffError')<{ cause: unknown }> {}
+import { Effect } from 'effect';
+import { StudioCMSSDKError } from '../errors';
 
 /**
  * Helper function to wrap diff-related operations with error handling.
@@ -16,7 +12,7 @@ export class DiffError extends Data.TaggedError('DiffError')<{ cause: unknown }>
 export const useDiffError = <T>(_try: () => T) =>
 	Effect.try({
 		try: _try,
-		catch: (error) => new DiffError({ cause: error }),
+		catch: (error) => new StudioCMSSDKError({ cause: error }),
 	});
 
 /**

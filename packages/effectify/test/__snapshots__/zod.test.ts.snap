@@ -6,7 +6,7 @@ exports[`effectify Tests > zodToEffect - Array of array 2`] = `"Schema.Array(Sch
 
 exports[`effectify Tests > zodToEffect - Array of array 3`] = `"Schema.Array(Schema.Unknown)"`;
 
-exports[`effectify Tests > zodToEffect - Kitchen Sink 1`] = `"Schema.Union(Schema.Struct({ abc: Schema.Tuple(Schema.String, Schema.Struct({ def: Schema.optional(Schema.Number), ghi: Schema.Array(Schema.Number) })) }), Schema.Struct({ jkl: Schema.Record({ key: Schema.String, value: Schema.Array(Schema.Number) }) }).pipe(Schema.extend(Schema.Struct({ mno: Schema.Map({ key: Schema.Set(Schema.Date), value: Schema.Union(Schema.Union(Schema.Literal(1, 2, 3), Schema.BigInt), Schema.Null) }) }))))"`;
+exports[`effectify Tests > zodToEffect - Kitchen Sink 1`] = `"Schema.Union([Schema.Struct({ abc: Schema.Tuple([Schema.String, Schema.Struct({ def: Schema.optional(Schema.Number), ghi: Schema.Array(Schema.Number) })]) }), Schema.Struct({ ...Schema.Struct({ jkl: Schema.Record(Schema.String, Schema.Array(Schema.Number)) }).fields, ...Schema.Struct({ mno: Schema.ReadonlyMap(Schema.ReadonlySet(Schema.Date), Schema.Union([Schema.Union([Schema.Literals([1, 2, 3]), Schema.BigInt]), Schema.Null])) }).fields })])"`;
 
 exports[`effectify Tests > zodToEffect - Object with keys  1`] = `"Schema.Struct({  })"`;
 
@@ -20,7 +20,7 @@ exports[`effectify Tests > zodToEffect - boolean 1`] = `"Schema.Boolean"`;
 
 exports[`effectify Tests > zodToEffect - date 1`] = `"Schema.Date"`;
 
-exports[`effectify Tests > zodToEffect - nan 1`] = `"Schema.Literal(NaN)"`;
+exports[`effectify Tests > zodToEffect - nan 1`] = `"Schema.Literals([NaN])"`;
 
 exports[`effectify Tests > zodToEffect - never 1`] = `"Schema.Never"`;
 
@@ -32,7 +32,7 @@ exports[`effectify Tests > zodToEffect - number 2`] = `"Schema.Number"`;
 
 exports[`effectify Tests > zodToEffect - string 1`] = `"Schema.String"`;
 
-exports[`effectify Tests > zodToEffect - symbol 1`] = `"Schema.SymbolFromSelf"`;
+exports[`effectify Tests > zodToEffect - symbol 1`] = `"Schema.Symbol"`;
 
 exports[`effectify Tests > zodToEffect - undefined 1`] = `"Schema.Undefined"`;
 

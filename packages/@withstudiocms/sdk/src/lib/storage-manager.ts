@@ -1,4 +1,5 @@
-import { Effect } from '@withstudiocms/effect';
+import { Effect } from 'effect';
+import { StudioCMSSDKError } from '../errors';
 
 /**
  * Resolves Storage Manager URLs for the specified attributes of the given object.
@@ -31,7 +32,10 @@ export const resolveStorageManagerUrls =
 				if (!entryData.startsWith('storage-file://')) continue;
 
 				// Resolve the new URL using the storage manager resolver
-				const newData = yield* Effect.tryPromise(() => smResolver(entryData));
+				const newData = yield* Effect.tryPromise({
+					try: () => smResolver(entryData),
+					catch: (error) => new StudioCMSSDKError({ cause: error }),
+				});
 
 				// Update the attribute with the resolved URL
 				// biome-ignore lint/suspicious/noExplicitAny: reconstructing object

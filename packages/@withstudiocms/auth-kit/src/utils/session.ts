@@ -1,8 +1,8 @@
-import { Effect, pipe } from '@withstudiocms/effect';
 import { sha256 } from '@withstudiocms/internal_helpers/crypto/sha2';
 import { encodeHexLowerCase } from '@withstudiocms/internal_helpers/encoding';
-import { useSessionError } from '../errors.js';
-import type { SessionConfig } from '../types.js';
+import { Effect, pipe } from 'effect';
+import { useSessionError } from '../errors';
+import type { SessionConfig } from '../types';
 
 /**
  * The default configuration for user sessions.

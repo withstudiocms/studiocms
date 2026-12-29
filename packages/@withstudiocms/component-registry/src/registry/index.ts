@@ -1,3 +1,3 @@
-export * from './handler.js';
-export * from './PropsParser.js';
-export * from './Registry.js';
+export * from './handler';
+export * from './PropsParser';
+export * from './Registry';

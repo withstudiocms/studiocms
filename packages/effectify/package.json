@@ -46,21 +46,60 @@
 		"ci:effect-check": "pnpm effect-check --format github-actions",
 		"typecheck": "tspc -p tsconfig.tspc.json",
 		"update-scalar": "tsx ./scripts/update-scalar.ts",
-		"scratch:fn": "tsx ./scratchpad/functionSchema.ts",
-		"scratch:static": "tsx ./scratchpad/static.ts"
+
+		"scratch:schemas": "tsx ./scratchpad/schemas.ts",
+		"scratch:zod": "tsx ./scratchpad/zod.ts",
+		"scratch:smtp": "tsx ./scratchpad/smtp.ts",
+		"scratch:scrypt": "tsx ./scratchpad/scrypt.ts",
+		"scratch:deepmerge": "tsx ./scratchpad/deepmerge.ts",
+		"scratch:merge": "tsx ./scratchpad/merge.ts",
+		"scratch:i18n": "tsx ./scratchpad/i18n.ts",
+		"scratch:stores": "tsx ./scratchpad/stores.ts",
+		"scratch:data-middleware": "tsx ./scratchpad/astro/data-middleware.ts",
+		"scratch:middleware": "tsx ./scratchpad/astro/middleware.ts",
+		"scratch:response-helpers": "tsx ./scratchpad/astro/response-helpers.ts",
+		"scratch:scalar": "tsx ./scratchpad/web/scalar.ts"
 	},
 	"exports": {
+		"./astro": {
+			"types": "./dist/astro/index.d.ts",
+			"default": "./dist/astro/index.js"
+		},
 		"./astro/*": {
 			"types": "./dist/astro/*.d.ts",
 			"default": "./dist/astro/*.js"
 		},
-		"./httpApi": {
-			"types": "./dist/httpApi.d.ts",
-			"default": "./dist/httpApi.js"
+		"./web": {
+			"types": "./dist/web/index.d.ts",
+			"default": "./dist/web/index.js"
 		},
-		"./scalar": {
-			"types": "./dist/scalar.d.ts",
-			"default": "./dist/scalar.js"
+		"./web/*": {
+			"types": "./dist/web/*.d.ts",
+			"default": "./dist/web/*.js"
+		},
+		"./cache": {
+			"types": "./dist/cache.d.ts",
+			"default": "./dist/cache.js"
+		},
+		"./clack": {
+			"types": "./dist/clack.d.ts",
+			"default": "./dist/clack.js"
+		},
+		"./deepmerge": {
+			"types": "./dist/deepmerge.d.ts",
+			"default": "./dist/deepmerge.js"
+		},
+		"./i18n": {
+			"types": "./dist/i18n.d.ts",
+			"default": "./dist/i18n.js"
+		},
+		"./merge": {
+			"types": "./dist/merge.d.ts",
+			"default": "./dist/merge.js"
+		},
+		"./nodeCheck": {
+			"types": "./dist/nodeCheck.d.ts",
+			"default": "./dist/nodeCheck.js"
 		},
 		"./schemas": {
 			"types": "./dist/schemas.d.ts",
@@ -70,13 +109,13 @@
 			"types": "./dist/scrypt.d.ts",
 			"default": "./dist/scrypt.js"
 		},
-		"./static": {
-			"types": "./dist/static.d.ts",
-			"default": "./dist/static.js"
+		"./smtp": {
+			"types": "./dist/smtp.d.ts",
+			"default": "./dist/smtp.js"
 		},
-		"./webHandler": {
-			"types": "./dist/webHandler.d.ts",
-			"default": "./dist/webHandler.js"
+		"./stores": {
+			"types": "./dist/stores.d.ts",
+			"default": "./dist/stores.js"
 		},
 		"./zod": {
 			"types": "./dist/zod.d.ts",
@@ -84,21 +123,34 @@
 		}
 	},
 	"dependencies": {
-		"@traversable/zod": "^0.0.57"
+		"@clack/prompts": "^1.9.0",
+		"@traversable/zod": "^0.0.57",
+		"micromatch": "^4.0.8",
+		"nodemailer": "^10.6.1",
+		"socks": "^2.8.11"
 	},
 	"devDependencies": {
-		"astro": "catalog:astrojs-current"
+		"@types/micromatch": "^4.0.10",
+		"@types/nodemailer": "^8.0.2",
+		"astro": "catalog:astrojs-current",
+		"effect": "catalog:effect",
+		"zod": "catalog:astrojs-min"
 	},
 	"peerDependencies": {
-		"@effect/platform": "catalog:effect",
-		"@effect/platform-node": "catalog:effect",
 		"astro": "catalog:astrojs-min",
+		"deepmerge-ts": "^8.0.2",
 		"effect": "catalog:effect",
 		"zod": "catalog:astrojs-min"
 	},
 	"peerDependenciesMeta": {
 		"astro": {
 			"optional": true
+		},
+		"deepmerge-ts": {
+			"optional": true
+		},
+		"effect": {
+			"optional": false
 		},
 		"zod": {
 			"optional": true

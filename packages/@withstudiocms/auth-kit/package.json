@@ -30,11 +30,14 @@
   },
   "sideEffects": false,
   "files": [
-    "dist"
+		"dist",
+		"LICENSE",
+		"CHANGELOG.md",
+		"README.md"
   ],
   "scripts": {
-    "update:username-list": "node ./scripts/update-usernames.js",
-    "update:password-list": "node ./scripts/update-passwords.js",
+    "update:username-list": "tsx ./scripts/update-usernames.ts",
+    "update:password-list": "tsx ./scripts/update-passwords.ts",
     "update:lists": "pnpm update:username-list && pnpm update:password-list",
     "prebuild": "pnpm update:lists",
     "predev": "pnpm update:lists",
@@ -65,19 +68,23 @@
     "./utils/*": {
       "types": "./dist/utils/*.d.ts",
       "default": "./dist/utils/*.js"
+    },
+    "./modules/*": {
+      "types": "./dist/modules/*.d.ts",
+      "default": "./dist/modules/*.js"
     }
   },
   "type": "module",
   "dependencies": {
-    "@withstudiocms/effect": "workspace:^",
     "@withstudiocms/internal_helpers": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "catalog:",
-    "astro": "catalog:astrojs-current"
+    "astro": "catalog:astrojs-current",
+    "effect": "catalog:effect",
+    "effectify": "workspace:^"
   },
   "peerDependencies": {
-    "@effect/platform": "catalog:effect",
     "astro": "catalog:astrojs-min",
     "effect": "catalog:effect",
     "effectify": "workspace:^"

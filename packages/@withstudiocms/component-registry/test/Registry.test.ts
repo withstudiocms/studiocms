@@ -1,10 +1,10 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: allowed for tests */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Effect } from '@withstudiocms/effect';
 import * as allure from 'allure-js-commons';
+import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { ComponentRegistry } from '../src/registry/index.js';
+import { ComponentRegistry, type ComponentRegistryService } from '../src/registry/index.js';
 import { parentSuiteName, sharedTags } from './test-utils.js';
 
 const localSuiteName = 'Component Registry Tests';
@@ -13,14 +13,14 @@ describe(parentSuiteName, () => {
 	const testDir = './test-components';
 	const REUSABLE_TEST_COMPONENT = 'ReusableTestComponent';
 	const REUSABLE_TEST_COMPONENT_FILE = `${REUSABLE_TEST_COMPONENT}.astro`;
-	let registry: ComponentRegistry;
+	let registry: ComponentRegistryService;
 	let reusableTestComponent: string;
 
 	beforeEach(async () => {
 		mkdirSync(testDir, { recursive: true });
 
 		registry = await Effect.runPromise(
-			ComponentRegistry.pipe(Effect.provide(ComponentRegistry.Default))
+			ComponentRegistry.pipe(Effect.provide(ComponentRegistry.Make()))
 		);
 
 		const astroContent = `---
@@ -153,7 +153,7 @@ const { message } = Astro.props;
 		await allure.step('Attempt to register component with no props', async (ctx) => {
 			const res = await Effect.runPromise(
 				registry.registerComponentFromFile(filePath).pipe(
-					Effect.catchAll((error: any) => {
+					Effect.catch((error: any) => {
 						return Effect.succeed(new Error(`Failed to register component: ${error.message}`));
 					})
 				)

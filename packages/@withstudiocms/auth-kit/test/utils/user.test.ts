@@ -1,7 +1,8 @@
-import { runEffect } from '@withstudiocms/effect';
 import * as allure from 'allure-js-commons';
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 import { UserPermissionLevel } from '../../src/types.js';
+import { CheckIfUnsafe } from '../../src/utils/unsafeCheck.js';
 import {
 	getDefaultUserSession,
 	getLevel,
@@ -39,7 +40,7 @@ describe(parentSuiteName, () => {
 			await allure.parameter('expected', expected ?? 'undefined');
 
 			await allure.step(`Should return "${expected}"`, async () => {
-				const result = await runEffect(verifyUsernameLength(input));
+				const result = await Effect.runPromise(verifyUsernameLength(input));
 				expect(result).toBe(expected);
 			});
 		});
@@ -66,7 +67,7 @@ describe(parentSuiteName, () => {
 			await allure.parameter('expected', expected ?? 'undefined');
 
 			await allure.step(`Should return "${expected}"`, async () => {
-				const result = await runEffect(verifyUsernameCharacters(input));
+				const result = await Effect.runPromise(verifyUsernameCharacters(input));
 				expect(result).toBe(expected);
 			});
 		});
@@ -96,7 +97,9 @@ describe(parentSuiteName, () => {
 			await allure.parameter('expected', expected ?? 'undefined');
 
 			await allure.step(`Should return "${expected}"`, async () => {
-				const result = await runEffect(verifyUsernameSafe(input));
+				const result = await Effect.runPromise(
+					verifyUsernameSafe(input).pipe(Effect.provide(CheckIfUnsafe.Make()))
+				);
 				expect(result).toBe(expected);
 			});
 		});
@@ -109,7 +112,7 @@ describe(parentSuiteName, () => {
 		await allure.tags(...sharedTags);
 
 		await allure.step('Should return default user session', async () => {
-			const result = await runEffect(getDefaultUserSession());
+			const result = await Effect.runPromise(getDefaultUserSession());
 			expect(result).toEqual({
 				isLoggedIn: false,
 				user: null,
@@ -147,7 +150,7 @@ describe(parentSuiteName, () => {
 			await allure.parameter('expected', expected ?? 'undefined');
 
 			await allure.step(`Should return "${expected}"`, async () => {
-				const result = await runEffect(getLevel(input));
+				const result = await Effect.runPromise(getLevel(input));
 				expect(result).toBe(expected);
 			});
 		});
@@ -170,7 +173,7 @@ describe(parentSuiteName, () => {
 			await allure.parameter('expected', JSON.stringify(expected));
 
 			await allure.step(`Should return "${expected}"`, async () => {
-				const result = await runEffect(parseRequiredPerms(input));
+				const result = await Effect.runPromise(parseRequiredPerms(input));
 				expect(result).toBe(expected);
 			});
 		});

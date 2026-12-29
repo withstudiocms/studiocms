@@ -1,4 +1,4 @@
-import { HttpApiSchema } from '@effect/platform';
+import { HttpApiSchema } from 'effect/http-api';
 import * as Schema from 'effect/Schema';
 
 /**
@@ -45,7 +45,7 @@ export const StorageManagerPutSuccessResponse = Schema.Struct({
  * It includes a custom header `x-storage-key` to specify the storage key for the request.
  */
 export const StorageManagerPutHeaders = Schema.Struct({
-	'x-storage-key': Schema.String.annotations({
+	'x-storage-key': Schema.String.annotate({
 		description: 'Custom header to specify the storage key for the PUT request.',
 	}),
 });
@@ -57,9 +57,11 @@ export const StorageManagerPutHeaders = Schema.Struct({
  * This schema defines the payload for the Storage Manager PUT endpoint.
  * It expects an octet-stream (ArrayBuffer) as the request body.
  */
-export const StorageManagerPutPayload = HttpApiSchema.Uint8Array({
-	contentType: 'application/octet-stream',
-}).annotations({
+export const StorageManagerPutPayload = Schema.Uint8Array.pipe(
+	HttpApiSchema.asUint8Array({
+		contentType: 'application/octet-stream',
+	})
+).annotate({
 	description: 'Octet-stream payload (ArrayBuffer) for the storage manager PUT (upload) request.',
 });
 
@@ -71,18 +73,18 @@ export const StorageManagerPutPayload = HttpApiSchema.Uint8Array({
  * It is a union of multiple action-specific schemas, each representing a different operation
  * that can be performed by the storage manager.
  */
-export const StorageManagerPostRequestPayloads = Schema.Union(
+export const StorageManagerPostRequestPayloads = Schema.Union([
 	Schema.Struct({
 		action: Schema.Literal('resolveUrl'),
-		identifier: Schema.TemplateLiteral('storage-file://', Schema.String),
-	}).annotations({
+		identifier: Schema.TemplateLiteral(['storage-file://', Schema.String]),
+	}).annotate({
 		title: 'resolveUrlPayload',
 		description: 'Payload schema for the resolveUrl action.',
 	}),
 	Schema.Struct({
 		action: Schema.Literal('publicUrl'),
 		key: Schema.String,
-	}).annotations({
+	}).annotate({
 		title: 'publicUrlPayload',
 		description: 'Payload schema for the publicUrl action.',
 	}),
@@ -90,7 +92,7 @@ export const StorageManagerPostRequestPayloads = Schema.Union(
 		action: Schema.Literal('upload'),
 		key: Schema.String,
 		contentType: Schema.String,
-	}).annotations({
+	}).annotate({
 		title: 'uploadPayload',
 		description: 'Payload schema for the upload action.',
 	}),
@@ -98,14 +100,14 @@ export const StorageManagerPostRequestPayloads = Schema.Union(
 		action: Schema.Literal('list'),
 		prefix: Schema.optional(Schema.String),
 		key: Schema.optional(Schema.String),
-	}).annotations({
+	}).annotate({
 		title: 'listPayload',
 		description: 'Payload schema for the list action.',
 	}),
 	Schema.Struct({
 		action: Schema.Literal('delete'),
 		key: Schema.String,
-	}).annotations({
+	}).annotate({
 		title: 'deletePayload',
 		description: 'Payload schema for the delete action.',
 	}),
@@ -113,36 +115,36 @@ export const StorageManagerPostRequestPayloads = Schema.Union(
 		action: Schema.Literal('rename'),
 		key: Schema.String,
 		newKey: Schema.String,
-	}).annotations({
+	}).annotate({
 		title: 'renamePayload',
 		description: 'Payload schema for the rename action.',
 	}),
 	Schema.Struct({
 		action: Schema.Literal('download'),
 		key: Schema.String,
-	}).annotations({
+	}).annotate({
 		title: 'downloadPayload',
 		description: 'Payload schema for the download action.',
 	}),
 	Schema.Struct({
 		action: Schema.Literal('cleanup'),
-	}).annotations({
+	}).annotate({
 		title: 'cleanupPayload',
 		description: 'Payload schema for the cleanup action.',
 	}),
 	Schema.Struct({
 		action: Schema.Literal('mappings'),
-	}).annotations({
+	}).annotate({
 		title: 'mappingsPayload',
 		description: 'Payload schema for the mappings action.',
 	}),
 	Schema.Struct({
 		action: Schema.Literal('test'),
-	}).annotations({
+	}).annotate({
 		title: 'testPayload',
 		description: 'Payload schema for the test action.',
-	})
-);
+	}),
+]);
 
 /**
  * Metadata schema for a Storage Manager URL.
@@ -179,59 +181,59 @@ export const StorageManagerFile = Schema.Struct({
  * by the Storage Manager POST endpoint. It is a union of multiple response-specific
  * schemas, each representing a different type of response based on the action performed.
  */
-export const StorageManagerPostResponses = Schema.Union(
-	StorageManagerUrlMetadata.annotations({
+export const StorageManagerPostResponses = Schema.Union([
+	StorageManagerUrlMetadata.annotate({
 		title: 'resolveUrlResponse',
 		description: 'Response schema for the resolveUrl action.',
 	}),
 	Schema.Struct({
 		...StorageManagerUrlMetadata.fields,
-		identifier: Schema.TemplateLiteral('storage-file://', Schema.String),
-	}).annotations({
+		identifier: Schema.TemplateLiteral(['storage-file://', Schema.String]),
+	}).annotate({
 		title: 'publicUrlResponse',
 		description: 'Response schema for the publicUrl action.',
 	}),
 	Schema.Struct({
 		url: Schema.String,
 		key: Schema.String,
-	}).annotations({
+	}).annotate({
 		title: 'uploadResponse',
 		description: 'Response schema for the upload action.',
 	}),
 	Schema.Struct({
 		files: Schema.Array(StorageManagerFile),
-	}).annotations({
+	}).annotate({
 		title: 'listResponse',
 		description: 'Response schema for the list action.',
 	}),
 	Schema.Struct({
 		success: Schema.Boolean,
-	}).annotations({
+	}).annotate({
 		title: 'deleteResponse',
 		description: 'Response schema for the delete action.',
 	}),
 	Schema.Struct({
 		success: Schema.Boolean,
 		newKey: Schema.String,
-	}).annotations({
+	}).annotate({
 		title: 'renameResponse',
 		description: 'Response schema for the rename action.',
 	}),
 	Schema.Struct({
 		url: Schema.String,
-	}).annotations({
+	}).annotate({
 		title: 'downloadResponse',
 		description: 'Response schema for the download action.',
 	}),
 	Schema.Struct({
 		deletedCount: Schema.Number,
-	}).annotations({
+	}).annotate({
 		title: 'cleanupResponse',
 		description: 'Response schema for the cleanup action.',
 	}),
 	Schema.Struct({
 		mappings: Schema.Array(StorageManagerUrlMetadata),
-	}).annotations({
+	}).annotate({
 		title: 'mappingsResponse',
 		description: 'Response schema for the mappings action.',
 	}),
@@ -239,11 +241,11 @@ export const StorageManagerPostResponses = Schema.Union(
 		success: Schema.Boolean,
 		message: Schema.String,
 		provider: Schema.String,
-	}).annotations({
+	}).annotate({
 		title: 'testResponse',
 		description: 'Response schema for the test action.',
-	})
-);
+	}),
+]);
 
 /**
  * Request schema for a DbStudio query.
@@ -278,16 +280,16 @@ export const DbStudioTransactionRequest = Schema.Struct({
  * This schema is a union of the DbStudio query and transaction request schemas,
  * allowing for either type of request to be sent as the payload.
  */
-export const DbStudioQueryRequestPayload = Schema.Union(
-	DbStudioQueryRequest.annotations({
+export const DbStudioQueryRequestPayload = Schema.Union([
+	DbStudioQueryRequest.annotate({
 		title: 'DbStudioQueryRequest',
 		description: 'Schema for a database query request.',
 	}),
-	DbStudioTransactionRequest.annotations({
+	DbStudioTransactionRequest.annotate({
 		title: 'DbStudioTransactionRequest',
 		description: 'Schema for a database transaction request.',
-	})
-);
+	}),
+]);
 
 /**
  * Enum representing the possible column types in a database result set.
@@ -310,7 +312,7 @@ const DbStudioSQLResultHeader = Schema.Struct({
 	name: Schema.String,
 	displayName: Schema.String,
 	originalType: Schema.NullOr(Schema.String),
-	type: Schema.optional(Schema.Enums(ColumnType)),
+	type: Schema.optional(Schema.Enum(ColumnType)),
 });
 
 /**
@@ -321,7 +323,7 @@ const DbStudioSQLResultHeader = Schema.Struct({
  * It includes properties such as the rows of data, headers, statistics about the query execution, and an optional last insert row ID.
  */
 export const DbStudioSQLResult = Schema.Struct({
-	rows: Schema.Array(Schema.Record({ key: Schema.String, value: Schema.Unknown })),
+	rows: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
 	headers: Schema.Array(DbStudioSQLResultHeader),
 	stat: Schema.Struct({
 		rowsAffected: Schema.Number,
@@ -339,12 +341,12 @@ export const DbStudioSQLResult = Schema.Struct({
  * This schema is a union of the DbStudio query and transaction response schemas,
  * allowing for either type of response to be returned based on the request type.
  */
-export const DbStudioQueryResponsePayload = Schema.Union(
+export const DbStudioQueryResponsePayload = Schema.Union([
 	Schema.Struct({
 		type: Schema.Literal('query'),
 		id: Schema.Number,
 		data: DbStudioSQLResult,
-	}).annotations({
+	}).annotate({
 		title: 'DbStudioQueryResponse',
 		description: 'Schema for a database query response.',
 	}),
@@ -352,11 +354,11 @@ export const DbStudioQueryResponsePayload = Schema.Union(
 		type: Schema.Literal('transaction'),
 		id: Schema.Number,
 		data: Schema.Array(DbStudioSQLResult),
-	}).annotations({
+	}).annotate({
 		title: 'DbStudioTransactionResponse',
 		description: 'Schema for a database transaction response.',
-	})
-);
+	}),
+]);
 
 /**
  * Error response schema for DbStudio query and transaction requests.
@@ -366,10 +368,10 @@ export const DbStudioQueryResponsePayload = Schema.Union(
  * It includes properties such as the request type, unique identifier, and an error message.
  */
 export const DbStudioQueryError = Schema.Struct({
-	type: Schema.Literal('query', 'transaction'),
+	type: Schema.Literals(['query', 'transaction']),
 	id: Schema.Number,
 	error: Schema.String,
-}).annotations({
+}).annotate({
 	title: 'DbStudioQueryError',
 	description: 'Schema for a database query or transaction error response.',
 });

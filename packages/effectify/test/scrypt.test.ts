@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: allowed in tests */
 import * as allure from 'allure-js-commons';
-import { Effect, Exit, Layer } from 'effect';
+import { Cause, Effect, Exit, type Layer, Option } from 'effect';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { Scrypt, ScryptConfig, ScryptConfigOptions, ScryptError } from '../src/scrypt.js';
 import { parentSuiteName, sharedTags } from './test-utils.js';
@@ -10,7 +10,6 @@ const localSuiteName = 'Scrypt Service Tests';
 describe(parentSuiteName, () => {
 	let defaultConfig: ReturnType<typeof ScryptConfigOptions>;
 	let testPassword: string;
-	let configLayer: Layer.Layer<ScryptConfig, never, never>;
 	let serviceLayer: Layer.Layer<Scrypt, never, never>;
 
 	beforeEach(() => {
@@ -23,8 +22,7 @@ describe(parentSuiteName, () => {
 			},
 		});
 		testPassword = 'test-password-123';
-		configLayer = ScryptConfig.Make(defaultConfig);
-		serviceLayer = Layer.provide(Scrypt.Default, configLayer);
+		serviceLayer = Scrypt.Make(defaultConfig);
 	});
 
 	test('Scrypt - ScryptError tests', async () => {
@@ -112,30 +110,28 @@ describe(parentSuiteName, () => {
 		});
 	});
 
-	test('Scrypt - Scrypt.makeConfig static method', async () => {
+	test('Scrypt - Scrypt.Make static method', async () => {
 		await allure.parentSuite(parentSuiteName);
 		await allure.suite(localSuiteName);
-		await allure.subSuite('Scrypt.makeConfig Tests');
+		await allure.subSuite('Scrypt.Make Tests');
 		await allure.tags(...sharedTags);
 
-		await allure.step('Create Config Layer using static method', async (ctx) => {
-			const configLayer = Scrypt.makeConfig(defaultConfig);
-			await ctx.parameter('Config Layer Created', String(!!configLayer));
+		await allure.step('Create Scrypt Layer using static method', async (ctx) => {
+			const serviceLayer = Scrypt.Make(defaultConfig);
+			await ctx.parameter('Scrypt Layer Created', String(!!serviceLayer));
 
-			expect(configLayer).toBeTruthy();
+			expect(serviceLayer).toBeTruthy();
 
 			const program = Effect.gen(function* () {
-				const config = yield* ScryptConfig;
-				return config;
+				const scrypt = yield* Scrypt;
+				return yield* scrypt(testPassword, 'test-salt');
 			});
 
-			const result = await Effect.runPromise(Effect.provide(program, configLayer));
+			const result = await Effect.runPromise(Effect.provide(program, serviceLayer));
 
-			await ctx.parameter('Retrieved keylen', String(result.keylen));
-			await ctx.parameter('Retrieved options', JSON.stringify(result.options));
-
-			expect(result.keylen).toBe(defaultConfig.keylen);
-			expect(result.options).toEqual(defaultConfig.options);
+			await ctx.parameter('Derived key length', String(result.length));
+			expect(Buffer.isBuffer(result)).toBe(true);
+			expect(result.length).toBe(defaultConfig.keylen);
 		});
 	});
 
@@ -150,7 +146,7 @@ describe(parentSuiteName, () => {
 			options: { N: 2048, r: 8, p: 1 },
 		});
 
-		const appLayer = Layer.provide(Scrypt.Default, Scrypt.makeConfig(config));
+		const appLayer = Scrypt.Make(config);
 
 		const application = Effect.gen(function* () {
 			const scrypt = yield* Scrypt;
@@ -301,8 +297,7 @@ describe(parentSuiteName, () => {
 			},
 		});
 
-		const invalidConfigLayer = ScryptConfig.Make(invalidConfig);
-		const invalidServiceLayer = Layer.provide(Scrypt.Default, invalidConfigLayer);
+		const invalidServiceLayer = Scrypt.Make(invalidConfig);
 
 		const program = Effect.gen(function* () {
 			const service = yield* Scrypt;
@@ -317,9 +312,12 @@ describe(parentSuiteName, () => {
 			expect(Exit.isFailure(exit)).toBe(true);
 			if (Exit.isFailure(exit)) {
 				expect(exit._tag).toBe('Failure');
-				const error = exit.cause.toJSON();
-				await ctx.parameter('Error Tag', (error as any).failure._tag);
-				expect((error as any).failure._tag).toBe('effectify/scrypt.ScryptError');
+				const failure = Option.getOrThrow(Cause.findErrorOption(exit.cause));
+				expect(failure).toBeInstanceOf(ScryptError);
+				if (failure instanceof ScryptError) {
+					await ctx.parameter('Error Tag', failure._tag);
+					expect(failure._tag).toBe('effectify/scrypt.ScryptError');
+				}
 			}
 		});
 	});
@@ -336,8 +334,7 @@ describe(parentSuiteName, () => {
 				options: { N: 1024, r: 4, p: 1 },
 			});
 
-			const configLayer = ScryptConfig.Make(config);
-			const testServiceLayer = Layer.provide(Scrypt.Default, configLayer);
+			const testServiceLayer = Scrypt.Make(config);
 
 			const program = Effect.gen(function* () {
 				const service = yield* Scrypt;
@@ -371,8 +368,7 @@ describe(parentSuiteName, () => {
 				options,
 			});
 
-			const configLayer = ScryptConfig.Make(config);
-			const testServiceLayer = Layer.provide(Scrypt.Default, configLayer);
+			const testServiceLayer = Scrypt.Make(config);
 
 			const program = Effect.gen(function* () {
 				const service = yield* Scrypt;

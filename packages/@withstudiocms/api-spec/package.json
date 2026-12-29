@@ -50,17 +50,9 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
-		"./astro-context": {
-			"types": "./dist/astro-context.d.ts",
-			"default": "./dist/astro-context.js"
-		},
 		"./auth": {
 			"types": "./dist/auth/index.d.ts",
 			"default": "./dist/auth/index.js"
-		},
-		"./consts": {
-			"types": "./dist/consts.d.ts",
-			"default": "./dist/consts.js"
 		},
 		"./dashboard": {
 			"types": "./dist/dashboard/index.d.ts",
@@ -77,16 +69,39 @@
 		"./sdk": {
 			"types": "./dist/sdk/index.d.ts",
 			"default": "./dist/sdk/index.js"
+		},
+		"./consts": {
+			"types": "./dist/consts.d.ts",
+			"default": "./dist/consts.js"
+		},
+		"./middleware": {
+			"types": "./dist/middleware.d.ts",
+			"default": "./dist/middleware.js"
+		},
+		"./tables": {
+			"types": "./dist/tables.d.ts",
+			"default": "./dist/tables.js"
+		},
+		"./sdk/schemas": {
+			"types": "./dist/sdk/schemas.d.ts",
+			"default": "./dist/sdk/schemas.js"
+		},
+		"./dashboard/schemas": {
+			"types": "./dist/dashboard/schemas.d.ts",
+			"default": "./dist/dashboard/schemas.js"
 		}
 	},
-	"dependencies": {
+	"devDependencies": {
+		"@effect/platform-node": "catalog:effect",
+		"@withstudiocms/kysely": "workspace:^",
+		"astro": "catalog:astrojs-current",
+		"effect": "catalog:effect",
 		"effectify": "workspace:^"
 	},
 	"peerDependencies": {
-		"@effect/platform": "catalog:effect",
-		"@effect/platform-node": "catalog:effect",
-		"@withstudiocms/sdk": "workspace:^",
+		"@withstudiocms/kysely": "workspace:^",
 		"astro": "catalog:studiocms-peerlock",
-		"effect": "catalog:effect"
+		"effect": "catalog:effect",
+		"effectify": "workspace:^"
 	}
 }

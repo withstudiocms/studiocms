@@ -29,7 +29,7 @@ import { Pool, type PoolConfig } from 'pg';
 class PostgresEnvConfig {
 	private readonly database: Redacted.Redacted<string>;
 	private readonly host: Redacted.Redacted<string>;
-	private readonly port: Redacted.Redacted<number>;
+	private readonly port: number;
 	private readonly user: Redacted.Redacted<string>;
 	private readonly password: Redacted.Redacted<string>;
 	private readonly connectionLimit: number = 10;
@@ -37,7 +37,7 @@ class PostgresEnvConfig {
 	constructor(opts: {
 		database: Redacted.Redacted<string>;
 		host: Redacted.Redacted<string>;
-		port: Redacted.Redacted<number>;
+		port: number;
 		user: Redacted.Redacted<string>;
 		password: Redacted.Redacted<string>;
 		connectionLimit?: number;
@@ -56,7 +56,7 @@ class PostgresEnvConfig {
 		return {
 			database: Redacted.value(this.database),
 			host: Redacted.value(this.host),
-			port: Redacted.value(this.port),
+			port: this.port,
 			user: Redacted.value(this.user),
 			password: Redacted.value(this.password),
 			max: this.connectionLimit,
@@ -71,20 +71,18 @@ class PostgresEnvConfig {
  * ensuring that database connection parameters are securely handled.
  */
 const envConfig = Config.all({
-	database: Config.redacted('PG_DATABASE').pipe(
-		Config.orElse(() => Config.redacted('CMS_PG_DATABASE'))
+	database: Config.Redacted('PG_DATABASE').pipe(
+		Config.orElse(() => Config.Redacted('CMS_PG_DATABASE'))
 	),
-	host: Config.redacted('PG_HOST').pipe(Config.orElse(() => Config.redacted('CMS_PG_HOST'))),
-	port: Config.redacted(Config.number('PG_PORT')).pipe(
-		Config.orElse(() => Config.redacted(Config.number('CMS_PG_PORT')))
-	),
-	user: Config.redacted('PG_USER').pipe(Config.orElse(() => Config.redacted('CMS_PG_USER'))),
-	password: Config.redacted('PG_PASSWORD').pipe(
-		Config.orElse(() => Config.redacted('CMS_PG_PASSWORD'))
+	host: Config.Redacted('PG_HOST').pipe(Config.orElse(() => Config.Redacted('CMS_PG_HOST'))),
+	port: Config.Number('PG_PORT').pipe(Config.orElse(() => Config.Number('CMS_PG_PORT'))),
+	user: Config.Redacted('PG_USER').pipe(Config.orElse(() => Config.Redacted('CMS_PG_USER'))),
+	password: Config.Redacted('PG_PASSWORD').pipe(
+		Config.orElse(() => Config.Redacted('CMS_PG_PASSWORD'))
 	),
 	connectionLimit: Config.withDefault(
-		Config.number('PG_CONNECTION_LIMIT').pipe(
-			Config.orElse(() => Config.number('CMS_PG_CONNECTION_LIMIT'))
+		Config.Number('PG_CONNECTION_LIMIT').pipe(
+			Config.orElse(() => Config.Number('CMS_PG_CONNECTION_LIMIT'))
 		),
 		undefined
 	),

@@ -1,6 +1,6 @@
 import { createClient, type Config as LibSQLConfig } from '@libsql/client/node';
 import { Config, Effect, Redacted } from 'effect';
-import { LibSQLDialect } from './kysely-turso/index.js';
+import { LibSQLDialect } from './kysely-turso/index';
 
 /**
  * Configuration class for LibSQL database connections with support for redacted sensitive values.
@@ -97,50 +97,50 @@ class LibSQLEnvConfig {
  * ```
  */
 const envConfig = Config.all({
-	url: Config.redacted('LIBSQL_URL').pipe(Config.orElse(() => Config.redacted('CMS_LIBSQL_URL'))),
+	url: Config.Redacted('LIBSQL_URL').pipe(Config.orElse(() => Config.Redacted('CMS_LIBSQL_URL'))),
 	authToken: Config.withDefault(
-		Config.redacted('LIBSQL_AUTH_TOKEN').pipe(
-			Config.orElse(() => Config.redacted('CMS_LIBSQL_AUTH_TOKEN'))
+		Config.Redacted('LIBSQL_AUTH_TOKEN').pipe(
+			Config.orElse(() => Config.Redacted('CMS_LIBSQL_AUTH_TOKEN'))
 		),
 		undefined
 	),
 	encryptionKey: Config.withDefault(
-		Config.redacted('LIBSQL_ENCRYPTION_KEY').pipe(
-			Config.orElse(() => Config.redacted('CMS_LIBSQL_ENCRYPTION_KEY'))
+		Config.Redacted('LIBSQL_ENCRYPTION_KEY').pipe(
+			Config.orElse(() => Config.Redacted('CMS_LIBSQL_ENCRYPTION_KEY'))
 		),
 		undefined
 	),
 	syncUrl: Config.withDefault(
-		Config.redacted('LIBSQL_SYNC_URL').pipe(
-			Config.orElse(() => Config.redacted('CMS_LIBSQL_SYNC_URL'))
+		Config.Redacted('LIBSQL_SYNC_URL').pipe(
+			Config.orElse(() => Config.Redacted('CMS_LIBSQL_SYNC_URL'))
 		),
 		undefined
 	),
 	syncInterval: Config.withDefault(
-		Config.number('LIBSQL_SYNC_INTERVAL').pipe(
-			Config.orElse(() => Config.number('CMS_LIBSQL_SYNC_INTERVAL'))
+		Config.Number('LIBSQL_SYNC_INTERVAL').pipe(
+			Config.orElse(() => Config.Number('CMS_LIBSQL_SYNC_INTERVAL'))
 		),
 		undefined
 	),
 	readYourWrites: Config.withDefault(
-		Config.boolean('LIBSQL_READ_YOUR_WRITES').pipe(
-			Config.orElse(() => Config.boolean('CMS_LIBSQL_READ_YOUR_WRITES'))
+		Config.Boolean('LIBSQL_READ_YOUR_WRITES').pipe(
+			Config.orElse(() => Config.Boolean('CMS_LIBSQL_READ_YOUR_WRITES'))
 		),
 		false
 	),
 	offline: Config.withDefault(
-		Config.boolean('LIBSQL_OFFLINE').pipe(
-			Config.orElse(() => Config.boolean('CMS_LIBSQL_OFFLINE'))
+		Config.Boolean('LIBSQL_OFFLINE').pipe(
+			Config.orElse(() => Config.Boolean('CMS_LIBSQL_OFFLINE'))
 		),
 		false
 	),
 	tls: Config.withDefault(
-		Config.boolean('LIBSQL_TLS').pipe(Config.orElse(() => Config.boolean('CMS_LIBSQL_TLS'))),
+		Config.Boolean('LIBSQL_TLS').pipe(Config.orElse(() => Config.Boolean('CMS_LIBSQL_TLS'))),
 		true
 	),
 	concurrency: Config.withDefault(
-		Config.number('LIBSQL_CONCURRENCY').pipe(
-			Config.orElse(() => Config.number('CMS_LIBSQL_CONCURRENCY'))
+		Config.Number('LIBSQL_CONCURRENCY').pipe(
+			Config.orElse(() => Config.Number('CMS_LIBSQL_CONCURRENCY'))
 		),
 		undefined
 	),

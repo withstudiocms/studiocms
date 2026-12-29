@@ -25,13 +25,6 @@ export const AuthAPIErrorSchema = Schema.Struct({
 });
 
 /**
- * Path parameter for OAuth provider.
- */
-export const OAuthProviderParam = Schema.Struct({
-	provider: Schema.String,
-});
-
-/**
  * JSON payload schema for email-based requests.
  */
 export const JsonEmailPayload = Schema.Struct({

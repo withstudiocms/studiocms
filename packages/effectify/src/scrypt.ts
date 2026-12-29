@@ -1,9 +1,5 @@
 import { type BinaryLike, type ScryptOptions, scrypt } from 'node:crypto';
-import * as Brand from 'effect/Brand';
-import * as Context from 'effect/Context';
-import * as Data from 'effect/Data';
-import * as Effect from 'effect/Effect';
-import * as Layer from 'effect/Layer';
+import { Brand, Context, Data, Effect, Layer } from 'effect';
 
 /**
  * Represents an error specific to the Scrypt operation.
@@ -28,8 +24,8 @@ export class ScryptError extends Data.TaggedError('effectify/scrypt.ScryptError'
  * @property options - Additional options for the Scrypt algorithm.
  */
 export type ScryptConfigOptions = {
-	keylen: number;
-	options: ScryptOptions;
+	readonly keylen: number;
+	readonly options: ScryptOptions;
 } & Brand.Brand<'effectify/scrypt.ScryptConfigOptions'>;
 
 /**
@@ -59,54 +55,71 @@ export const ScryptConfigOptions = Brand.nominal<ScryptConfigOptions>();
  * @extends Context.Tag
  * @template {ScryptConfig} - The type of the context.
  */
-export class ScryptConfig extends Context.Tag('effectify/scrypt.ScryptConfig')<
-	ScryptConfig,
-	ScryptConfigOptions
->() {
-	static Make = (opts: ScryptConfigOptions) => Layer.succeed(this, ScryptConfigOptions(opts));
+export class ScryptConfig extends Context.Service<ScryptConfig, ScryptConfigOptions>()(
+	'effectify/scrypt.ScryptConfig'
+) {
+	static Make = (options: ScryptConfigOptions) => Layer.succeed(this, ScryptConfigOptions(options));
 }
 
 /**
- * Scrypt service for key derivation.
+ * Service interface for the Scrypt operation.
  *
- * This service provides methods to derive keys using the Scrypt algorithm.
- * It uses the configuration provided by the ScryptConfig context.
- *
- * @extends Effect.Service
- * @template {Scrypt} - The type of the service.
+ * This type defines the function signature for the Scrypt service, which takes a password and salt
+ * and returns an effect that produces a derived key or fails with a ScryptError.
  */
-export class Scrypt extends Effect.Service<Scrypt>()('effectify/scrypt.Scrypt', {
-	effect: Effect.gen(function* () {
-		const { keylen, options } = yield* ScryptConfig;
+export type ScryptService = (
+	password: BinaryLike,
+	salt: BinaryLike
+) => Effect.Effect<Buffer<ArrayBufferLike>, ScryptError, never>;
 
-		return Effect.fn('effectify/scrypt.Scrypt.run')((password: BinaryLike, salt: BinaryLike) =>
-			Effect.async<Buffer, ScryptError>((resume) => {
-				try {
-					scrypt(password, salt, keylen, options, (error, derivedKey) => {
-						if (error) {
-							resume(Effect.fail(new ScryptError({ error })));
-						} else {
-							resume(Effect.succeed(derivedKey));
-						}
-					});
-				} catch (error) {
-					resume(Effect.fail(new ScryptError({ error })));
-				}
-			})
-		);
-	}),
-}) {
-	/**
-	 * This is used to create a configuration layer for the Scrypt service.
-	 */
-	static makeConfig = (opts: ScryptConfigOptions) => ScryptConfig.Make(opts);
+/**
+ * Creates a callback-based Scrypt function using the provided configuration options.
+ *
+ * @param config - The Scrypt configuration options.
+ * @returns A function that takes a password and salt and returns an effect producing the derived key.
+ */
+const scryptCallback =
+	({ keylen, options }: ScryptConfigOptions) =>
+	(password: BinaryLike, salt: BinaryLike) =>
+		Effect.callback<Buffer, ScryptError>((resume) => {
+			try {
+				scrypt(password, salt, keylen, options, (err, key) => {
+					if (err) {
+						resume(Effect.fail(new ScryptError({ error: err })));
+					} else {
+						resume(Effect.succeed(key));
+					}
+				});
+			} catch (error) {
+				resume(Effect.fail(new ScryptError({ error })));
+			}
+		});
 
+/**
+ * Creates an effect-based Scrypt function using the current Scrypt configuration.
+ *
+ * @returns An effect that produces the Scrypt service function.
+ */
+const scryptEffect = Effect.gen(function* () {
+	const config = yield* ScryptConfig;
+	return Effect.fn('effectify/scrypt.Scrypt.run')(scryptCallback(config));
+});
+
+/**
+ * Context for the Scrypt service.
+ *
+ * This context provides access to the Scrypt service, which allows performing the Scrypt key derivation operation.
+ *
+ * @extends Context.Service
+ * @template {Scrypt} - The type of the context service.
+ */
+export class Scrypt extends Context.Service<Scrypt, ScryptService>()('effectify/scrypt.Scrypt') {
 	/**
-	 * Creates a live instance of the Scrypt service with the specified configuration options.
+	 * Creates a layer that provides the Scrypt service using the given configuration options.
 	 *
-	 * @param opts - The configuration options for the Scrypt service.
-	 * @returns Layer that provides the Scrypt service with the specified configuration.
+	 * @param opts - The Scrypt configuration options.
+	 * @returns A layer that provides the Scrypt service.
 	 */
-	static makeLive = (opts: ScryptConfigOptions) =>
-		Layer.provide(this.Default, this.makeConfig(opts));
+	static Make = (opts: ScryptConfigOptions): Layer.Layer<Scrypt, never, never> =>
+		Layer.effect(Scrypt, scryptEffect).pipe(Layer.provide(ScryptConfig.Make(opts)));
 }

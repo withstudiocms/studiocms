@@ -1,6 +1,7 @@
-import { runEffect } from '@withstudiocms/effect';
 import * as allure from 'allure-js-commons';
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
+import { PasswordError } from '../../src/errors.js';
 import {
 	breakSecurePassword,
 	buildSecurePassword,
@@ -9,6 +10,7 @@ import {
 	verifyPasswordLength,
 	verifySafe,
 } from '../../src/utils/password.js';
+import { CheckIfUnsafe } from '../../src/utils/unsafeCheck.js';
 import { parentSuiteName, sharedTags } from '../test-utils.js';
 
 const localSuiteName = 'Password Utility Tests';
@@ -63,7 +65,7 @@ describe(parentSuiteName, () => {
 		await allure.parameter('hash', hash);
 
 		await allure.step('Should return correct format', async () => {
-			const result = await runEffect(buildSecurePassword({ generation, salt, hash }));
+			const result = await Effect.runPromise(buildSecurePassword({ generation, salt, hash }));
 			expect(result).toBe('gen1.0:mysalt:myhash');
 		});
 	});
@@ -79,7 +81,7 @@ describe(parentSuiteName, () => {
 		await allure.parameter('input hash', hash);
 
 		await allure.step('Should parse correct components', async () => {
-			const result = await runEffect(breakSecurePassword(hash));
+			const result = await Effect.runPromise(breakSecurePassword(hash));
 			expect(result).toEqual({
 				generation: 'gen1.0',
 				salt: 'mysalt',
@@ -107,12 +109,21 @@ describe(parentSuiteName, () => {
 			await allure.parameter('input', input);
 
 			await allure.step('Should throw appropriate error', async () => {
-				const err = await runEffect(breakSecurePassword(input)).catch((e) => JSON.stringify(e));
-				const parsedErr = JSON.parse(err as string);
+				let error: unknown;
+				try {
+					await Effect.runPromise(breakSecurePassword(input));
+				} catch (failure) {
+					error = failure;
+				}
+				expect(error).toBeInstanceOf(PasswordError);
+
+				const innerError = (error as PasswordError).cause;
+				expect(innerError).toBeInstanceOf(PasswordError);
+				const cause = (innerError as PasswordError).cause;
 				if (errorToBe) {
-					expect(parsedErr.cause.failure.cause.cause).toBe(errorToBe);
+					expect(cause).toBe(errorToBe);
 				} else if (errorToMatch) {
-					expect(parsedErr.cause.failure.cause.cause).toMatch(errorToMatch);
+					expect(cause).toMatch(errorToMatch);
 				}
 			});
 		});
@@ -142,7 +153,7 @@ describe(parentSuiteName, () => {
 			await allure.parameter('expected', expected ?? 'undefined');
 
 			await allure.step(`Should return "${expected}"`, async () => {
-				const result = await runEffect(verifyPasswordLength(input));
+				const result = await Effect.runPromise(verifyPasswordLength(input));
 				expect(result).toBe(expected);
 			});
 		});
@@ -168,7 +179,9 @@ describe(parentSuiteName, () => {
 			await allure.parameter('expected', expected ?? 'undefined');
 
 			await allure.step(`Should return "${expected}"`, async () => {
-				const result = await runEffect(verifySafe(input));
+				const result = await Effect.runPromise(
+					verifySafe(input).pipe(Effect.provide(CheckIfUnsafe.Make()))
+				);
 				expect(result).toBe(expected);
 			});
 		});

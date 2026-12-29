@@ -1,8 +1,14 @@
 import { Effect } from 'effect';
 import type { Dialect, Kysely } from 'kysely';
-import { type Migration, type MigrationProvider, Migrator } from 'kysely/migration';
-import { kyselyClient, makeDBClientLive } from './client.js';
-import { MigratorError } from './errors.js';
+import {
+	type Migration,
+	type MigrationInfo,
+	type MigrationProvider,
+	type MigrationResultSet,
+	Migrator,
+} from 'kysely/migration';
+import { kyselyClient, makeDBClientLive } from './client';
+import { MigratorError } from './errors';
 
 /**
  * Wraps a synchronous computation in an Effect, converting any thrown errors into a MigratorError.
@@ -15,7 +21,7 @@ import { MigratorError } from './errors.js';
  * - Use this helper to normalize synchronous exceptions to `MigratorError` for consistent upstream error handling.
  * - This helper is intended for synchronous code paths; to wrap Promise-returning code, use the appropriate asynchronous Effect combinator.
  */
-const useWithError = <A>(_try: () => A) =>
+const useWithError = <A>(_try: () => A): Effect.Effect<A, MigratorError, never> =>
 	Effect.try({
 		try: _try,
 		catch: (cause) => new MigratorError({ cause }),
@@ -40,7 +46,7 @@ const useWithError = <A>(_try: () => A) =>
  * // Produces an Effect that either succeeds with a string or fails with MigratorError
  * const effect = useWithErrorPromise(() => fetchStringFromRemote());
  */
-const useWithErrorPromise = <A>(_try: () => Promise<A>) =>
+const useWithErrorPromise = <A>(_try: () => Promise<A>): Effect.Effect<A, MigratorError, never> =>
 	Effect.tryPromise({
 		try: _try,
 		catch: (cause) => new MigratorError({ cause }),
@@ -94,7 +100,7 @@ export class PassthroughMigrationProvider implements MigrationProvider {
  */
 const kyselyMigrator =
 	(migrations: Record<string, Migration>) =>
-	<Schema>(db: Kysely<Schema>) =>
+	<Schema>(db: Kysely<Schema>): Effect.Effect<Migrator, MigratorError, never> =>
 		useWithError(
 			() =>
 				new Migrator({
@@ -102,6 +108,16 @@ const kyselyMigrator =
 					provider: new PassthroughMigrationProvider(migrations),
 				})
 		);
+
+/**
+ * Interface representing the migration service with various migration operations.
+ */
+export interface MigratorService {
+	readonly toLatest: Effect.Effect<MigrationResultSet, MigratorError, never>;
+	readonly down: Effect.Effect<MigrationResultSet, MigratorError, never>;
+	readonly up: Effect.Effect<MigrationResultSet, MigratorError, never>;
+	readonly status: Effect.Effect<readonly MigrationInfo[], MigratorError, never>;
+}
 
 /**
  * Creates an Effect that builds a migration helper object for a given migration folder.
@@ -122,17 +138,18 @@ const kyselyMigrator =
  * Note: This function returns an Effect (deferred computation). You must run/interpret the Effect
  * to obtain and invoke the migration helpers.
  */
-const makeMigrator = <Schema>(migrations: Record<string, Migration>) =>
-	Effect.gen(function* () {
-		const base = yield* kyselyClient<Schema>().pipe(Effect.flatMap(kyselyMigrator(migrations)));
-
-		const toLatest = useWithErrorPromise(() => base.migrateToLatest());
-		const down = useWithErrorPromise(() => base.migrateDown());
-		const up = useWithErrorPromise(() => base.migrateUp());
-		const status = useWithErrorPromise(() => base.getMigrations());
-
-		return { toLatest, down, up, status } as const;
-	});
+const makeMigrator = <Schema>(
+	migrations: Record<string, Migration>
+): Effect.Effect<MigratorService, MigratorError, Kysely<Schema>> =>
+	kyselyClient<Schema>().pipe(
+		Effect.flatMap(kyselyMigrator(migrations)),
+		Effect.map((base) => ({
+			toLatest: useWithErrorPromise(() => base.migrateToLatest()),
+			down: useWithErrorPromise(() => base.migrateDown()),
+			up: useWithErrorPromise(() => base.migrateUp()),
+			status: useWithErrorPromise(() => base.getMigrations()),
+		}))
+	);
 
 /**
  * Create a "live" migrator Effect for a specific SQL dialect.
@@ -155,10 +172,12 @@ const makeMigrator = <Schema>(migrations: Record<string, Migration>) =>
  * @example
  * // Run the returned Effect to obtain and use the migrator in your application runtime.
  */
-export const makeMigratorLive = <Schema>(dialect: Dialect, migrations: Record<string, Migration>) =>
-	Effect.gen(function* () {
-		const { db } = yield* makeDBClientLive<Schema>(dialect);
-		return yield* makeMigrator<Schema>(migrations).pipe(
-			Effect.provideService(kyselyClient<Schema>(), db)
-		);
-	});
+export const makeMigratorLive = <Schema>(
+	dialect: Dialect,
+	migrations: Record<string, Migration>
+): Effect.Effect<MigratorService, MigratorError, never> =>
+	makeDBClientLive<Schema>(dialect).pipe(
+		Effect.flatMap(({ db }) =>
+			makeMigrator<Schema>(migrations).pipe(Effect.provideService(kyselyClient<Schema>(), db))
+		)
+	);

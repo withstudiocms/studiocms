@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { IntegrationsErrorResponse } from './schemas.js';
+import { IntegrationsErrorResponse } from './schemas';
 
 /**
  * Standard error response schema for the StudioCMS Integrations API.

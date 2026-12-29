@@ -1,4 +1,4 @@
-import { Data, Effect } from '@withstudiocms/effect';
+import { Data, Effect } from 'effect';
 
 /**
  * Represents an error that occurs during encryption operations.
@@ -8,7 +8,9 @@ import { Data, Effect } from '@withstudiocms/effect';
  *
  * @property {unknown} cause - The underlying cause of the encryption error.
  */
-export class EncryptionError extends Data.TaggedError('EncryptionError')<{
+export class EncryptionError extends Data.TaggedError(
+	'@withstudiocms/auth-kit/src/errors.EncryptionError'
+)<{
 	cause: unknown;
 }> {}
 
@@ -19,7 +21,9 @@ export class EncryptionError extends Data.TaggedError('EncryptionError')<{
  * @tag DecryptionError
  * @property {unknown} cause - The underlying cause of the decryption failure.
  */
-export class DecryptionError extends Data.TaggedError('DecryptionError')<{
+export class DecryptionError extends Data.TaggedError(
+	'@withstudiocms/auth-kit/src/errors.DecryptionError'
+)<{
 	cause: unknown;
 }> {}
 
@@ -27,7 +31,9 @@ export class DecryptionError extends Data.TaggedError('DecryptionError')<{
  * PasswordError is a custom error class for handling password-related errors.
  * It extends the TaggedError class from the Data module, allowing for structured error handling.
  */
-export class PasswordError extends Data.TaggedError('PasswordError')<{
+export class PasswordError extends Data.TaggedError(
+	'@withstudiocms/auth-kit/src/errors.PasswordError'
+)<{
 	cause?: unknown;
 	message?: string;
 }> {}
@@ -39,7 +45,9 @@ export class PasswordError extends Data.TaggedError('PasswordError')<{
  * @template {object} T - The shape of the error data.
  * @property {string} message - A descriptive message explaining why the error was thrown.
  */
-export class CheckIfUnsafeError extends Data.TaggedError('CheckIfUnsafeError')<{
+export class CheckIfUnsafeError extends Data.TaggedError(
+	'@withstudiocms/auth-kit/src/errors.CheckIfUnsafeError'
+)<{
 	message: string;
 }> {}
 
@@ -53,7 +61,9 @@ export class CheckIfUnsafeError extends Data.TaggedError('CheckIfUnsafeError')<{
  *
  * @property {unknown} cause - The underlying cause of the session error.
  */
-export class SessionError extends Data.TaggedError('SessionError')<{ cause: unknown }> {}
+export class SessionError extends Data.TaggedError(
+	'@withstudiocms/auth-kit/src/errors.SessionError'
+)<{ cause: unknown }> {}
 
 /**
  * Represents an error related to user operations within the authentication kit.
@@ -64,7 +74,24 @@ export class SessionError extends Data.TaggedError('SessionError')<{ cause: unkn
  * @example
  * throw new UserError({ cause: someError });
  */
-export class UserError extends Data.TaggedError('UserError')<{ cause: unknown }> {}
+export class UserError extends Data.TaggedError('@withstudiocms/auth-kit/src/errors.UserError')<{
+	cause: unknown;
+}> {}
+
+/**
+ * Represents a general error within the authentication kit.
+ *
+ * @extends Data.TaggedError
+ * @template {object} T - The shape of the error data.
+ * @property {string} message - A descriptive message explaining the error.
+ * @property {unknown} [cause] - The underlying cause of the error, if any.
+ */
+export class AuthKitError extends Data.TaggedError(
+	'@withstudiocms/auth-kit/src/errors.AuthKitError'
+)<{
+	message: string;
+	cause?: unknown;
+}> {}
 
 /**
  * Executes a function within an Effect context, capturing any thrown errors as an `EncryptionError`.
@@ -176,8 +203,3 @@ export const useUserErrorPromise = <A>(_try: () => Promise<A>): Effect.Effect<A,
 		try: _try,
 		catch: (cause) => new UserError({ cause }),
 	});
-
-export class AuthKitError extends Data.TaggedError('AuthKitError')<{
-	message: string;
-	cause?: unknown;
-}> {}

@@ -12,7 +12,7 @@ import type { Schema } from 'effect';
 export interface ConfigResolverBuilderEffectOpts<A, I> {
 	configPaths: string[];
 	label: string;
-	effectSchema: Schema.Schema<A, I, never>;
+	effectSchema: Schema.Codec<A, I>;
 }
 
 /**

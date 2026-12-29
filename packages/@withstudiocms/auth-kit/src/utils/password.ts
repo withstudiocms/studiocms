@@ -1,8 +1,9 @@
-import { Effect, Platform } from '@withstudiocms/effect';
 import { sha1 } from '@withstudiocms/internal_helpers/crypto/sha1';
 import { encodeHexLowerCase } from '@withstudiocms/internal_helpers/encoding';
-import { PasswordError, usePasswordError } from '../errors.js';
-import { CheckIfUnsafe } from './unsafeCheck.js';
+import { Effect } from 'effect';
+import { HttpClient } from 'effect/http/HttpClient';
+import { PasswordError, usePasswordError } from '../errors';
+import { CheckIfUnsafe } from './unsafeCheck';
 
 /**
  * Compares two strings in constant time to prevent timing attacks.
@@ -106,14 +107,14 @@ export const verifySafe = (pass: string) =>
 			return 'Password must not be a commonly known unsafe password (admin, root, etc.)' as string;
 		}
 		return undefined;
-	}).pipe(Effect.provide(CheckIfUnsafe.Default));
+	});
 
 /**
  * @private Internal function for the `verifyPasswordStrength` function
  */
 export const checkPwnedDB = (pass: string) =>
 	Effect.gen(function* () {
-		const http = yield* Platform.HttpClient.HttpClient;
+		const http = yield* HttpClient;
 		const encodedData = new TextEncoder().encode(pass);
 		const sha1Hash = sha1(encodedData);
 		const hashHex = encodeHexLowerCase(sha1Hash);
@@ -121,8 +122,7 @@ export const checkPwnedDB = (pass: string) =>
 
 		const response = yield* http.get(`https://api.pwnedpasswords.com/range/${hashPrefix}`).pipe(
 			Effect.catchTags({
-				RequestError: () => Effect.succeed({ text: Effect.succeed(''), status: 500 }),
-				ResponseError: () => Effect.succeed({ text: Effect.succeed(''), status: 500 }),
+				HttpClientError: () => Effect.succeed({ text: Effect.succeed(''), status: 500 }),
 			})
 		);
 
@@ -143,4 +143,4 @@ export const checkPwnedDB = (pass: string) =>
 		}
 
 		return undefined;
-	}).pipe(Effect.provide(Platform.FetchHttpClient.layer));
+	});

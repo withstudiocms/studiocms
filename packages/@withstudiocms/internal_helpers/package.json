@@ -30,7 +30,10 @@
   },
   "sideEffects": false,
   "files": [
-    "dist"
+		"dist",
+		"LICENSE",
+		"CHANGELOG.md",
+		"README.md"
   ],
   "scripts": {
     "build": "tsdown --config tsdown.config.ts --clean",
@@ -62,10 +65,6 @@
     "./urlGenFactory": {
       "types": "./dist/urlGenFactory.d.ts",
       "default": "./dist/urlGenFactory.js"
-    },
-    "./headConfigSchema": {
-      "types": "./dist/headConfigSchema.d.ts",
-      "default": "./dist/headConfigSchema.js"
     },
     "./pathResolver": {
       "types": "./dist/pathResolver.d.ts",
@@ -158,11 +157,12 @@
   "devDependencies": {
     "@scure/base": "^2.4.0",
     "@types/mdast": "catalog:",
-    "@types/node": "catalog:"
+    "@types/node": "catalog:",
+    "astro": "catalog:studiocms-peerlock",
+    "vite": "catalog:studiocms-peerlock"
   },
   "peerDependencies": {
     "astro": "catalog:studiocms-peerlock",
-    "effect": "catalog:effect",
     "vite": "catalog:studiocms-peerlock"
   }
 }

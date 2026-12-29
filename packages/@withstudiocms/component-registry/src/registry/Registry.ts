@@ -1,168 +1,156 @@
-import { Effect, Layer, Platform, PlatformNode } from '@withstudiocms/effect';
-import { ComponentNotFoundError } from '../errors.js';
-import type { AstroComponentProps } from '../types.js';
-import { PropsParser } from './PropsParser.js';
-
-const registryDeps = Layer.mergeAll(
-	PropsParser.Default,
-	Platform.Path.layer,
-	PlatformNode.NodeFileSystem.layer
-);
+import { NodeFileSystem } from '@effect/platform-node';
+import { Context, Effect, FileSystem, Layer, Path } from 'effect';
+import type { PlatformError } from 'effect/PlatformError';
+import {
+	ComponentNotFoundError,
+	type ComponentRegistryError,
+	type FileParseError,
+} from '../errors';
+import type { AstroComponentProps } from '../types';
+import { PropsParser } from './PropsParser';
 
 /**
- * A service class for registering, retrieving, and validating Astro component props.
- *
- * The `ComponentRegistry` provides methods to:
- * - Register a component and its props from an Astro file.
- * - Retrieve the props definition for a registered component.
- * - List all registered components and their props.
- * - Validate a set of props against a registered component's prop definition.
- *
- * Dependencies:
- * - `PropsParser.Default`: Used to extract and parse props from Astro files.
- * - `Path.layer`: Used for file path operations.
- * - `NodeFileSystem.layer`: Used for reading files from the filesystem.
- *
- * Methods:
- * - `registerComponentFromFile(filePath: string, componentName?: string)`: Registers a component by reading and parsing its props from the specified Astro file.
- * - `getComponentProps(componentName: string)`: Retrieves the props definition for the specified component.
- * - `getAllComponents()`: Returns a map of all registered components and their props.
- * - `validateProps(componentName: string, props: Record<string, unknown>)`: Validates the provided props against the registered component's prop definition, checking for missing required props and unknown props.
- *
- * Errors:
- * - Throws `FileParseError` if the Astro file cannot be parsed.
- * - Throws `ComponentRegistryError` if registration fails.
- * - Throws `ComponentNotFoundError` if a requested component is not registered.
+ * Service interface for managing Astro component registration and validation.
  */
-export class ComponentRegistry extends Effect.Service<ComponentRegistry>()('ComponentRegistry', {
-	dependencies: [PropsParser.Default, Platform.Path.layer, PlatformNode.NodeFileSystem.layer],
-	effect: Effect.gen(function* () {
-		// Get dependencies
-		const [parser, fs, path] = yield* Effect.all([
-			PropsParser,
-			Platform.FileSystem.FileSystem,
-			Platform.Path.Path,
-		]);
+export interface ComponentRegistryService {
+	/**
+	 * Register a component and its props from an Astro file.
+	 *
+	 * @param filePath - The path to the Astro file containing the component.
+	 * @param componentName - Optional name of the component. If not provided, the name will be inferred from the file name.
+	 * @returns An Effect that completes when the component is registered or fails with an error.
+	 */
+	registerComponentFromFile: (
+		filePath: string,
+		componentName?: string | undefined
+	) => Effect.Effect<void, PlatformError | FileParseError | ComponentRegistryError, never>;
+	/**
+	 * Retrieve all registered components and their props.
+	 *
+	 * @returns An Effect that resolves to a map of component names to their props.
+	 */
+	getAllComponents: () => Effect.Effect<Map<string, AstroComponentProps>, never, never>;
+	/**
+	 * Retrieve the props definition for a specific component by name.
+	 *
+	 * @param componentName - The name of the component to retrieve.
+	 * @returns An Effect that resolves to the component's props definition or fails if not found.
+	 */
+	getComponentProps: (
+		componentName: string
+	) => Effect.Effect<AstroComponentProps, ComponentNotFoundError, never>;
+	/**
+	 * Validate the props for a specific component.
+	 *
+	 * @param componentName - The name of the component to validate.
+	 * @param props - The props to validate against the component's definition.
+	 * @returns An Effect that resolves to an object containing validation results or fails if the component is not found.
+	 */
+	validateProps: (
+		componentName: string,
+		props: Record<string, unknown>
+	) => Effect.Effect<
+		{
+			valid: boolean;
+			errors: string[];
+		},
+		ComponentNotFoundError,
+		never
+	>;
+}
 
-		// Internal storage for registered components
-		const components = new Map<string, AstroComponentProps>();
+/**
+ * Merge all required layers for the component registry service.
+ */
+const componentRegistryDeps = Layer.mergeAll(PropsParser.Make(), NodeFileSystem.layer, Path.layer);
 
-		/**
-		 * Registers a component definition by reading and parsing an Astro component file and storing its parsed props metadata.
-		 *
-		 * This function returns an Effect that:
-		 * 1. Reads the file at `filePath`.
-		 * 2. Extracts prop declarations from the Astro file AST.
-		 * 3. Parses the extracted prop declarations into a structured representation.
-		 * 4. If one or more parsed component definitions are returned, stores the first parsed definition in the internal `components` map
-		 *    using `componentName` if provided, otherwise using the file's basename (filename without extension).
-		 *
-		 * Key details:
-		 * - Parameters:
-		 *   - filePath: The filesystem path to the Astro component file to read and parse.
-		 *   - componentName: Optional override for the component name to use as the key when registering. If omitted, the file's basename is used.
-		 * - Side effects:
-		 *   - Mutates an internal `components` map by setting the resolved component metadata keyed by the chosen name.
-		 * - Behavior:
-		 *   - Only the first parsed component definition (parsed[0]) is stored, even if multiple definitions are parsed.
-		 * - Errors:
-		 *   - If reading the file or parsing fails, the returned Effect will fail with the corresponding error.
-		 * - Return:
-		 *   - An Effect that resolves when registration completes (no meaningful return value on success).
-		 *
-		 * Example:
-		 * // Effect will attempt to read and register the component at "./src/components/Button.astro"
-		 * // _registerComponentFromFile("./src/components/Button.astro", "Button")
-		 *
-		 * @param filePath - Path to the Astro file to read and parse.
-		 * @param componentName - Optional name to register the component under (defaults to the file basename).
-		 * @returns An Effect that performs the registration and resolves on success or fails with an error.
-		 *
-		 * @internal
-		 */
-		const _registerComponentFromFile = Effect.fn((filePath: string, componentName?: string) =>
-			fs.readFileString(filePath).pipe(
-				Effect.flatMap(parser.extractPropsFromAstroFile),
-				Effect.flatMap(parser.parseComponentProps),
-				Effect.map((parsed) => {
-					const name = componentName || path.basename(filePath, path.extname(filePath));
-					const component = parsed[0] ?? {
-						name,
-						props: [] as AstroComponentProps['props'],
-					};
-					components.set(name, component);
-				})
-			)
-		);
+/**
+ * Create the component registry service effect.
+ */
+const makeComponentRegistryServiceEffect = Effect.fn(
+	'@withstudiocms/component-registry/src/registry/Registry.makeComponentRegistryServiceEffect'
+)(function* () {
+	// Get dependencies
+	const [parser, fs, path] = yield* Effect.all([PropsParser, FileSystem.FileSystem, Path.Path]);
 
-		/**
-		 * Retrieve all registered components and their props.
-		 */
-		const _getAllComponents = Effect.fn(() => Effect.succeed(new Map(components)));
+	// Internal storage for registered components
+	const components = new Map<string, AstroComponentProps>();
 
-		/**
-		 * Retrieve the props definition for a specific component by name.
-		 *
-		 * @param componentName - The name of the component to retrieve.
-		 * @returns An Effect that resolves to the component's props definition or fails if not found.
-		 */
-		const _getComponentProps = Effect.fn(function* (componentName: string) {
-			const component = components.get(componentName);
-			if (!component) {
-				return yield* new ComponentNotFoundError({ componentName });
+	const registerComponentFromFile = Effect.fn(
+		'@withstudiocms/component-registry/src/registry/Registry.makeComponentRegistryServiceEffect.registerComponentFromFile'
+	)((filePath: string, componentName?: string) =>
+		fs.readFileString(filePath).pipe(
+			Effect.flatMap(parser.extractPropsFromAstroFile),
+			Effect.flatMap(parser.parseComponentProps),
+			Effect.map((parsed) => {
+				const name = componentName || path.basename(filePath, path.extname(filePath));
+				const component = parsed[0] ?? {
+					name,
+					props: [] as AstroComponentProps['props'],
+				};
+				components.set(name, component);
+			})
+		)
+	);
+
+	const getAllComponents = Effect.fn(
+		'@withstudiocms/component-registry/src/registry/Registry.makeComponentRegistryServiceEffect.getAllComponents'
+	)(() => Effect.succeed(new Map(components)));
+
+	const getComponentProps = Effect.fn(
+		'@withstudiocms/component-registry/src/registry/Registry.makeComponentRegistryServiceEffect.getComponentProps'
+	)(function* (componentName: string) {
+		const component = components.get(componentName);
+		if (!component) {
+			return yield* new ComponentNotFoundError({ componentName });
+		}
+		return component;
+	});
+
+	const validateProps = Effect.fn(
+		'@withstudiocms/component-registry/src/registry/Registry.makeComponentRegistryServiceEffect.validateProps'
+	)(function* (componentName: string, props: Record<string, unknown>) {
+		const component = yield* getComponentProps(componentName);
+
+		const errors: string[] = [];
+		const providedProps = new Set(Object.keys(props));
+
+		// Check required props
+		for (const prop of component.props) {
+			if (!prop.optional && !providedProps.has(prop.name)) {
+				errors.push(`Required prop "${prop.name}" is missing`);
 			}
-			return component;
-		});
+		}
 
-		/**
-		 * Validate the props provided for a registered component.
-		 *
-		 * Performs two checks:
-		 *  - Ensures all required props declared on the component (where `optional === false`)
-		 *    are present in the provided `props`.
-		 *  - Flags any provided prop keys that are not declared on the component as unknown.
-		 *
-		 * This function is implemented as an Effect generator that fetches component metadata
-		 * (via an internal `_getComponentProps` call) before performing validation.
-		 *
-		 * @param componentName - The name of the component whose props should be validated.
-		 * @param props - A record of prop names to values to validate against the component's prop schema.
-		 * @returns An object with:
-		 *  - `valid`: `true` when no validation errors were found, otherwise `false`.
-		 *  - `errors`: An array of descriptive error messages for missing required props and unknown props.
-		 */
-		const _validateProps = Effect.fn(function* (
-			componentName: string,
-			props: Record<string, unknown>
-		) {
-			const component = yield* _getComponentProps(componentName);
-
-			const errors: string[] = [];
-			const providedProps = new Set(Object.keys(props));
-
-			// Check required props
-			for (const prop of component.props) {
-				if (!prop.optional && !providedProps.has(prop.name)) {
-					errors.push(`Required prop "${prop.name}" is missing`);
-				}
+		// Check for unknown props
+		const validPropNames = new Set(component.props.map((p) => p.name));
+		for (const propName of providedProps) {
+			if (!validPropNames.has(propName)) {
+				errors.push(`Unknown prop "${propName}"`);
 			}
+		}
 
-			// Check for unknown props
-			const validPropNames = new Set(component.props.map((p) => p.name));
-			for (const propName of providedProps) {
-				if (!validPropNames.has(propName)) {
-					errors.push(`Unknown prop "${propName}"`);
-				}
-			}
+		return { valid: errors.length === 0, errors };
+	});
 
-			return { valid: errors.length === 0, errors };
-		});
+	return {
+		registerComponentFromFile,
+		getAllComponents,
+		getComponentProps,
+		validateProps,
+	};
+}, Effect.provide(componentRegistryDeps));
 
-		return {
-			registerComponentFromFile: _registerComponentFromFile,
-			getAllComponents: _getAllComponents,
-			getComponentProps: _getComponentProps,
-			validateProps: _validateProps,
-		};
-	}).pipe(Effect.provide(registryDeps)),
-}) {}
+/**
+ * Component registry service context.
+ */
+export class ComponentRegistry extends Context.Service<
+	ComponentRegistry,
+	ComponentRegistryService
+>()('@withstudiocms/component-registry/src/registry/Registry') {
+	/**
+	 * Create the component registry service layer.
+	 */
+	static Make = (): Layer.Layer<ComponentRegistry, never, never> =>
+		Layer.effect(this, makeComponentRegistryServiceEffect());
+}

@@ -1,7 +1,8 @@
 import type { DBClientInterface } from '@withstudiocms/kysely/client';
 import { Context, Layer } from 'effect';
-import type { CacheEntry } from './cache.js';
+import { CacheStores, type CacheStoresService } from 'effectify/cache';
 import type { StudioCMSDatabaseSchema } from './tables.js';
+import type { SDKDefaultOpts } from './types.js';
 
 /**
  * Context tag representing the database client interface for StudioCMS.
@@ -9,35 +10,11 @@ import type { StudioCMSDatabaseSchema } from './tables.js';
  * This tag can be used to access the database client instance throughout the SDK,
  * allowing for database operations to be performed in a type-safe manner.
  */
-export class DBClientLive extends Context.Tag('@withstudiocms/sdk/context/DBClientLive')<
+export class DBClientLive extends Context.Service<
 	DBClientLive,
 	DBClientInterface<StudioCMSDatabaseSchema>
->() {
-	/**
-	 * Provides a live layer for the DBClient context tag using the given database client.
-	 *
-	 * @param db - The database client instance to be provided.
-	 * @returns A layer that provides the DBClient context tag.
-	 */
+>()('@withstudiocms/sdk/context/DBClientLive') {
 	static Live = (db: DBClientInterface<StudioCMSDatabaseSchema>) => Layer.succeed(this, db);
-}
-
-/**
- * Interface representing the default SDK options.
- */
-export interface SDKDefaultOpts {
-	GhostUserDefaults: {
-		id: string;
-		name: string;
-		username: string;
-		avatar: string;
-	};
-	NotificationSettingsDefaults: {
-		emailVerification: boolean;
-		oAuthBypassVerification: boolean;
-		requireEditorVerification: boolean;
-		requireAdminVerification: boolean;
-	};
 }
 
 /**
@@ -46,17 +23,10 @@ export interface SDKDefaultOpts {
  * This tag can be used to access default configuration options for the SDK,
  * such as default user settings.
  */
-export class SDKDefaults extends Context.Tag('@withstudiocms/sdk/context/SDKDefaults')<
-	SDKDefaults,
-	SDKDefaultOpts
->() {
-	/**
-	 * Provides a live layer for the SDKDefaults context tag using the given options.
-	 *
-	 * @param opts - The options to be provided.
-	 * @returns A layer that provides the SDKDefaults context tag.
-	 */
-	static live = (opts: SDKDefaultOpts) => Layer.succeed(this, opts);
+export class SDKDefaults extends Context.Service<SDKDefaults, SDKDefaultOpts>()(
+	'@withstudiocms/sdk/context/SDKDefaults'
+) {
+	static Live = (opts: SDKDefaultOpts) => Layer.succeed(this, opts);
 }
 
 /**
@@ -65,18 +35,8 @@ export class SDKDefaults extends Context.Tag('@withstudiocms/sdk/context/SDKDefa
 export interface SDKContext {
 	db: DBClientInterface<StudioCMSDatabaseSchema>;
 	defaults: SDKDefaultOpts;
-	cache: {
-		store: Map<string, CacheEntry<unknown>>;
-		tagIndex: Map<string, Set<string>>;
-	};
+	cache: CacheStoresService;
 	storageManagerResolver: (identifier: string) => Promise<string>;
-}
-
-export class CacheStores extends Context.Tag('@withstudiocms/sdk/context/CacheStores')<
-	CacheStores,
-	SDKContext['cache']
->() {
-	static live = (cache: SDKContext['cache']) => Layer.succeed(this, cache);
 }
 
 /**
@@ -85,10 +45,11 @@ export class CacheStores extends Context.Tag('@withstudiocms/sdk/context/CacheSt
  * This tag can be used to access the function responsible for resolving storage manager URLs
  * based on given identifiers.
  */
-export class StorageManagerResolver extends Context.Tag(
-	'@withstudiocms/sdk/context/StorageManagerResolver'
-)<StorageManagerResolver, SDKContext['storageManagerResolver']>() {
-	static live = (resolver: SDKContext['storageManagerResolver']) => Layer.succeed(this, resolver);
+export class StorageManagerResolver extends Context.Service<
+	StorageManagerResolver,
+	SDKContext['storageManagerResolver']
+>()('@withstudiocms/sdk/context/StorageManagerResolver') {
+	static Live = (resolver: SDKContext['storageManagerResolver']) => Layer.succeed(this, resolver);
 }
 
 /**
@@ -100,7 +61,7 @@ export class StorageManagerResolver extends Context.Tag(
 export const makeSDKContext = (context: SDKContext) =>
 	Layer.mergeAll(
 		DBClientLive.Live(context.db),
-		SDKDefaults.live(context.defaults),
-		CacheStores.live(context.cache),
-		StorageManagerResolver.live(context.storageManagerResolver)
+		SDKDefaults.Live(context.defaults),
+		CacheStores.Make(context.cache),
+		StorageManagerResolver.Live(context.storageManagerResolver)
 	);

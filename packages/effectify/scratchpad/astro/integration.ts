@@ -9,14 +9,16 @@ const makeCustomLogMessage = (name: string, options: unknown) =>
 		const optionsString = JSON.stringify(options);
 		return `Integration "${name}" has been set up with options: ${optionsString}`;
 	});
+//    ^ const makeCustomLogMessage: (name: string, options: unknown) => Effect.Effect<string, UnknownError, never>
 
 // Example of defining an Astro integration using the `defineIntegration` utility function
-export const MyIntegration = defineIntegration({
+const _MyIntegration = defineIntegration({
 	name: 'MyIntegration',
 	schema: Schema.Struct({
-		foo: Schema.optionalWith(Schema.String, {
-			default: () => 'bar',
-		}),
+		foo: Schema.String.pipe(
+			Schema.withDecodingDefault(Effect.succeed('bar')),
+			Schema.withConstructorDefault(Effect.succeed('bar'))
+		),
 	}),
 	setup: ({ name, options }) => ({
 		'astro:config:setup': Effect.fn(
@@ -24,7 +26,7 @@ export const MyIntegration = defineIntegration({
 				const logMessage = yield* makeCustomLogMessage(name, options);
 				logger.info(logMessage);
 			},
-			Effect.catchAll(
+			Effect.catch(
 				(error) =>
 					new EffectifyIntegrationHookError({
 						hook: 'astro:config:setup',
@@ -35,3 +37,4 @@ export const MyIntegration = defineIntegration({
 		),
 	}),
 });
+//  ^ const _MyIntegration: (options?: { readonly foo?: string | undefined; } | undefined) => AstroIntegration

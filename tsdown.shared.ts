@@ -6,7 +6,9 @@ import type { UserConfig } from 'tsdown';
 export const sharedConfig: UserConfig = {
 	format: 'esm',
 	dts: {
-		build: true,
+		tsc: {
+			build: true,
+		},
 	},
 	checks: {
 		pluginTimings: false,
@@ -27,7 +29,17 @@ export const sharedConfig: UserConfig = {
 			flatten: false,
 		},
 		{
+			from: 'src/**/*.webp',
+			to: 'dist',
+			flatten: false,
+		},
+		{
 			from: 'src/**/*.d.ts',
+			to: 'dist',
+			flatten: false,
+		},
+		{
+			from: 'src/**/*.stub.js',
 			to: 'dist',
 			flatten: false,
 		},

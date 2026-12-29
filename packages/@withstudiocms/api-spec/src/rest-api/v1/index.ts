@@ -1,4 +1,4 @@
-import * as HttpApi from '@effect/platform/HttpApi';
+import { HttpApi } from 'effect/http-api';
 import {
 	Description,
 	ExternalDocs,
@@ -6,17 +6,17 @@ import {
 	Title,
 	Transform,
 	Version,
-} from '@effect/platform/OpenApi';
+} from 'effect/http-api/OpenApi';
 import {
 	restApiV1VersionAnnotation,
 	StudioCMSLicenseAnnotation,
 	StudioCMSTransformAnnotation,
-} from '../../consts.js';
-import { RestApiV1PublicSpec } from './public/index.js';
-import { RestApiV1SecureSpec } from './secure/index.js';
+} from '../../consts';
+import { RestApiV1PublicSpec } from './public/index';
+import { RestApiV1SecureSpec } from './secure/index';
 
-export * from './public/index.js';
-export * from './secure/index.js';
+export * from './public/index';
+export * from './secure/index';
 
 /**
  * StudioCMS REST API v1 Specification

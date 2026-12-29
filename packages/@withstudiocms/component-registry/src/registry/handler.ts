@@ -1,22 +1,23 @@
 /// <reference types="../virtual.d.ts" preserve="true" />
 
 import { fileURLToPath } from 'node:url';
-import { deepmerge, Effect, runEffect, Schema } from '@withstudiocms/effect';
 import { addVirtualImports } from '@withstudiocms/internal_helpers/astro-integration';
 import createPathResolver, {
 	toModuleSpecifier,
 } from '@withstudiocms/internal_helpers/pathResolver';
 import type { HookParameters } from 'astro';
-import type { ComponentRegistryEntry } from '../types.js';
-import { convertHyphensToUnderscores, integrationLogger } from '../utils.js';
+import { Effect, Schema } from 'effect';
+import { merge } from 'effectify/merge';
+import type { ComponentRegistryEntry } from '../types';
+import { convertHyphensToUnderscores, integrationLogger } from '../utils';
 import {
 	buildAliasExports,
 	buildVirtualImport,
 	InternalId,
 	NameInternalId,
 	RuntimeInternalId,
-} from './consts.js';
-import { ComponentRegistry } from './Registry.js';
+} from './consts';
+import { ComponentRegistry } from './Registry';
 
 /**
  * Schema describing a plain object whose property names and property values are both strings.
@@ -42,7 +43,7 @@ import { ComponentRegistry } from './Registry.js';
  * @see Schema.Record
  * @public
  */
-const StringRecordSchema = Schema.Record({ key: Schema.String, value: Schema.String });
+const StringRecordSchema = Schema.Record(Schema.String, Schema.String);
 
 /**
  * Schema for validating options passed to the component registry.
@@ -150,14 +151,14 @@ export const componentRegistryHandler = async (
 	params: HookParameters<'astro:config:setup'>,
 	opts: ComponentRegistryOptions
 ) =>
-	await runEffect(
+	await Effect.runPromise(
 		Effect.gen(function* () {
 			// Decode and validate options using Effect's Schema
 			const {
 				config: { verbose = false, name: preName, virtualId },
 				builtInComponents = {},
 				componentRegistry = {},
-			} = yield* Schema.decode(ComponentRegistryOptionsSchema)(opts);
+			} = yield* Schema.decodeEffect(ComponentRegistryOptionsSchema)(opts);
 
 			const name = preName.includes('-component-registry')
 				? preName
@@ -181,7 +182,7 @@ export const componentRegistryHandler = async (
 			const components: string[] = [];
 
 			// merge built-in components with the provided user component registry
-			const componentRegistryToCheck: Record<string, string> = yield* deepmerge((fn) =>
+			const componentRegistryToCheck = yield* merge((fn) =>
 				fn({}, builtInComponents, componentRegistry)
 			);
 
@@ -197,59 +198,47 @@ export const componentRegistryHandler = async (
 					logInfo,
 					`Checking ${Object.keys(componentRegistryToCheck).length} components...`
 				);
-
 				// Iterate over the component registry entries
 				integrationLogger(logInfo, 'Iterating over component registry entries...');
 				for (const [key, value] of componentRegistryEntries) {
 					// Log the component key and value
 					integrationLogger(logInfo, `Component "${key}" resolved to "${value}"`);
-
 					// Check if the value is defined and is a string ending with .astro
 					if (!value) {
 						integrationLogger(logInfo, `Component "${key}" is not defined, skipping...`);
 						continue;
 					}
-
 					if (typeof value !== 'string') {
 						integrationLogger(logInfo, `Component "${key}" is not a string, skipping...`);
 						continue;
 					}
-
 					if (!value.endsWith('.astro')) {
 						integrationLogger(logInfo, `Component "${key}" does not end with .astro, skipping...`);
 						continue;
 					}
-
 					// Resolve the path using astroConfigResolve
 					integrationLogger(logInfo, `Resolving path for component "${key}"...`);
-
 					// Use Effect's error handling instead of try/catch
 					const resolvedPath = astroConfigResolve(value);
-
 					// Check if the resolved path is empty
 					if (!resolvedPath) {
 						integrationLogger(logInfo, `Component "${key}" resolved path is empty, skipping...`);
 						continue;
 					}
-
 					integrationLogger(logInfo, `Component "${key}" resolved path: "${resolvedPath}"`);
-
 					const keyName = key.toLowerCase();
 					const safeKeyName = convertHyphensToUnderscores(keyName);
-
 					// Add the component key and import statement
 					componentKeys.push(safeKeyName);
 					components.push(
 						`export { default as ${safeKeyName} } from ${toModuleSpecifier(resolvedPath)};`
 					);
-
 					// Register the component in the registry
 					yield* registry.registerComponentFromFile(resolvedPath, keyName);
 				}
 			}
 
 			integrationLogger(logInfo, `Total components found: ${componentKeys.length}`);
-
 			integrationLogger(logInfo, 'Extracting component props...');
 
 			// Get all component props from the registry
@@ -263,7 +252,6 @@ export const componentRegistryHandler = async (
 					}))
 				)
 			);
-
 			integrationLogger(logInfo, `Total component props extracted: ${componentProps.length}`);
 
 			// Log registered components based on verbosity and count
@@ -281,7 +269,6 @@ export const componentRegistryHandler = async (
 
 			// Resolve the virtual runtime import path
 			const virtualRuntimeImport = resolve('../runtime.js');
-
 			addVirtualImports(params, {
 				name,
 				imports: {
@@ -294,7 +281,7 @@ export const componentRegistryHandler = async (
 
 			// Log the completion of the component registry setup
 			integrationLogger(logInfo, 'Component registry setup complete.');
-		}).pipe(Effect.provide(ComponentRegistry.Default))
+		}).pipe(Effect.provide(ComponentRegistry.Make()))
 	);
 
 /* v8 ignore stop */

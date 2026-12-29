@@ -2,9 +2,9 @@
 
 import { Effect } from 'effect';
 import type { Kysely } from 'kysely';
-import { DialectDeterminationError } from './errors.js';
-import { makeSql } from './sql.js';
-import type { DatabaseDialect } from './types.js';
+import { DialectDeterminationError } from './errors';
+import { makeSql } from './sql';
+import type { DatabaseDialect } from './types';
 
 export function getDialectRaw(db: Kysely<any>): DatabaseDialect {
 	const { adapter } = db.getExecutor();

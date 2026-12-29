@@ -3,7 +3,10 @@ import * as allure from 'allure-js-commons';
 import type { HookParameters } from 'astro';
 import { Effect, Schema } from 'effect';
 import { describe, expect, test, vi } from 'vitest';
-import { defineIntegration, EffectifyIntegrationHookError } from '../../src/astro/integration.js';
+import {
+	defineIntegrationWithOptions,
+	EffectifyIntegrationHookError,
+} from '../../src/astro/integration.js';
 import { parentSuiteName, sharedTags } from '../test-utils.js';
 
 const localSuiteName = 'Astro Integration Tests';
@@ -58,13 +61,13 @@ describe(parentSuiteName, () => {
 		});
 	});
 
-	test('defineIntegration - should create integration without schema', async () => {
+	test('defineIntegrationWithOptions - should create integration without schema', async () => {
 		await allure.parentSuite(parentSuiteName);
 		await allure.suite(localSuiteName);
-		await allure.subSuite('defineIntegration Tests');
+		await allure.subSuite('defineIntegrationWithOptions Tests');
 		await allure.tags(...sharedTags);
 
-		const integrationFactory = defineIntegration({
+		const integrationFactory = defineIntegrationWithOptions({
 			name: 'test-integration',
 			setup: () => ({
 				'astro:config:setup': () => Effect.void,
@@ -83,10 +86,10 @@ describe(parentSuiteName, () => {
 		});
 	});
 
-	test('defineIntegration - should create integration with valid schema and options', async () => {
+	test('defineIntegrationWithOptions - should create integration with valid schema and options', async () => {
 		await allure.parentSuite(parentSuiteName);
 		await allure.suite(localSuiteName);
-		await allure.subSuite('defineIntegration Tests');
+		await allure.subSuite('defineIntegrationWithOptions Tests');
 		await allure.tags(...sharedTags);
 
 		const OptionsSchema = Schema.Struct({
@@ -96,7 +99,7 @@ describe(parentSuiteName, () => {
 
 		let capturedOptions: any;
 
-		const integrationFactory = defineIntegration({
+		const integrationFactory = defineIntegrationWithOptions({
 			name: 'test-integration-with-schema',
 			schema: OptionsSchema,
 			setup: ({ options }) => {
@@ -124,10 +127,10 @@ describe(parentSuiteName, () => {
 		});
 	});
 
-	test('defineIntegration - should throw error with invalid schema options', async () => {
+	test('defineIntegrationWithOptions - should throw error with invalid schema options', async () => {
 		await allure.parentSuite(parentSuiteName);
 		await allure.suite(localSuiteName);
-		await allure.subSuite('defineIntegration Tests');
+		await allure.subSuite('defineIntegrationWithOptions Tests');
 		await allure.tags(...sharedTags);
 
 		const OptionsSchema = Schema.Struct({
@@ -135,7 +138,7 @@ describe(parentSuiteName, () => {
 			count: Schema.Number,
 		});
 
-		const integrationFactory = defineIntegration({
+		const integrationFactory = defineIntegrationWithOptions({
 			name: 'test-integration-invalid',
 			schema: OptionsSchema,
 			setup: () => ({
@@ -167,20 +170,21 @@ describe(parentSuiteName, () => {
 					expect(error.hook).toBe('integration:options');
 					expect(error.message).toContain('Invalid options provided');
 					expect(error.message).toContain('test-integration-invalid');
+					expect(error.cause).toBeInstanceOf(Schema.SchemaError);
 				}
 			}
 		});
 	});
 
-	test('defineIntegration - should execute hooks successfully', async () => {
+	test('defineIntegrationWithOptions - should execute hooks successfully', async () => {
 		await allure.parentSuite(parentSuiteName);
 		await allure.suite(localSuiteName);
-		await allure.subSuite('defineIntegration Hook Execution');
+		await allure.subSuite('defineIntegrationWithOptions Hook Execution');
 		await allure.tags(...sharedTags);
 
 		const mockSetupFn = vi.fn();
 
-		const integrationFactory = defineIntegration({
+		const integrationFactory = defineIntegrationWithOptions({
 			name: 'test-hook-execution',
 			setup: () => ({
 				'astro:config:setup': (params) =>
@@ -215,10 +219,10 @@ describe(parentSuiteName, () => {
 		});
 	});
 
-	test('defineIntegration - should handle Effect errors in hooks', async () => {
+	test('defineIntegrationWithOptions - should handle Effect errors in hooks', async () => {
 		await allure.parentSuite(parentSuiteName);
 		await allure.suite(localSuiteName);
-		await allure.subSuite('defineIntegration Error Handling');
+		await allure.subSuite('defineIntegrationWithOptions Error Handling');
 		await allure.tags(...sharedTags);
 
 		const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -228,7 +232,7 @@ describe(parentSuiteName, () => {
 			message: 'Hook execution failed',
 		});
 
-		const integrationFactory = defineIntegration({
+		const integrationFactory = defineIntegrationWithOptions({
 			name: 'test-hook-error',
 			setup: () => ({
 				'astro:config:setup': () => Effect.fail(testError),
@@ -259,10 +263,10 @@ describe(parentSuiteName, () => {
 		}
 	});
 
-	test('defineIntegration - should handle EffectifyIntegrationHookError in hooks', async () => {
+	test('defineIntegrationWithOptions - should handle EffectifyIntegrationHookError in hooks', async () => {
 		await allure.parentSuite(parentSuiteName);
 		await allure.suite(localSuiteName);
-		await allure.subSuite('defineIntegration Error Handling');
+		await allure.subSuite('defineIntegrationWithOptions Error Handling');
 		await allure.tags(...sharedTags);
 
 		const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -272,7 +276,7 @@ describe(parentSuiteName, () => {
 			message: 'Custom hook error',
 		});
 
-		const integrationFactory = defineIntegration({
+		const integrationFactory = defineIntegrationWithOptions({
 			name: 'test-hook-custom-error',
 			setup: () => ({
 				'astro:config:setup': () => Effect.fail(hookError),
@@ -300,7 +304,7 @@ describe(parentSuiteName, () => {
 					expect(error).toBeInstanceOf(EffectifyIntegrationHookError);
 					if (error instanceof EffectifyIntegrationHookError) {
 						expect(error.hook).toBe('astro:config:setup');
-						expect(error.message).toContain('test-hook-custom-error');
+						expect(error.message).toBe('Custom hook error');
 					}
 				}
 			});
@@ -309,17 +313,17 @@ describe(parentSuiteName, () => {
 		}
 	});
 
-	test('defineIntegration - should support multiple hooks', async () => {
+	test('defineIntegrationWithOptions - should support multiple hooks', async () => {
 		await allure.parentSuite(parentSuiteName);
 		await allure.suite(localSuiteName);
-		await allure.subSuite('defineIntegration Multiple Hooks');
+		await allure.subSuite('defineIntegrationWithOptions Multiple Hooks');
 		await allure.tags(...sharedTags);
 
 		const mockConfigSetup = vi.fn();
 		const mockConfigDone = vi.fn();
 		const mockServerSetup = vi.fn();
 
-		const integrationFactory = defineIntegration({
+		const integrationFactory = defineIntegrationWithOptions({
 			name: 'test-multiple-hooks',
 			setup: () => ({
 				'astro:config:setup': (params) =>
@@ -369,10 +373,10 @@ describe(parentSuiteName, () => {
 		});
 	});
 
-	test('defineIntegration - should use default empty object for schema when no options provided', async () => {
+	test('defineIntegrationWithOptions - should use default empty object for schema when no options provided', async () => {
 		await allure.parentSuite(parentSuiteName);
 		await allure.suite(localSuiteName);
-		await allure.subSuite('defineIntegration Default Options');
+		await allure.subSuite('defineIntegrationWithOptions Default Options');
 		await allure.tags(...sharedTags);
 
 		const OptionsSchema = Schema.Struct({
@@ -381,7 +385,7 @@ describe(parentSuiteName, () => {
 
 		let capturedOptions: any;
 
-		const integrationFactory = defineIntegration({
+		const integrationFactory = defineIntegrationWithOptions({
 			name: 'test-default-options',
 			schema: OptionsSchema,
 			setup: ({ options }) => {

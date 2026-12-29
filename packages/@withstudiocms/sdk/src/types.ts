@@ -1,6 +1,5 @@
-import type { Effect } from '@withstudiocms/effect';
-import type { DBCallbackFailure } from '@withstudiocms/kysely/core/client';
-import type { DatabaseError } from '@withstudiocms/kysely/core/errors';
+import type { DatabaseError, DBCallbackFailure } from '@withstudiocms/kysely/core/errors';
+import { Effect } from 'effect';
 import type {
 	StudioCMSAPIKeys,
 	StudioCMSDiffTracking,
@@ -17,9 +16,9 @@ import type {
 	StudioCMSSessionTable,
 	StudioCMSUserResetTokens,
 	StudioCMSUsersTable,
-} from './tables.js';
+} from './tables';
 
-export * from './lib/pluginUtils.js';
+export * from './lib/pluginUtils';
 
 // ===============================================================
 // Table Type Aliases
@@ -48,11 +47,31 @@ export type tsUsersSelect = tsUsers['Select']['Type'];
 export type tsPageFolderSelect = tsPageFolder['Select']['Type'];
 export type tsPageDataSelect = tsPageData['Select']['Type'];
 export type tsOAuthAccountsSelect = tsOAuthAccounts['Select']['Type'];
+export type tsEmailVerificationTokensSelect = tsEmailVerificationTokens['Select']['Type'];
 export type tsPermissionsSelect = tsPermissions['Select']['Type'];
+export type tsSessionTableSelect = tsSessionTable['Select']['Type'];
 
 // ===============================================================
 // SDK Types
 // ===============================================================
+
+/**
+ * Interface representing the default SDK options.
+ */
+export interface SDKDefaultOpts {
+	GhostUserDefaults: {
+		id: string;
+		name: string;
+		username: string;
+		avatar: string;
+	};
+	NotificationSettingsDefaults: {
+		emailVerification: boolean;
+		oAuthBypassVerification: boolean;
+		requireEditorVerification: boolean;
+		requireAdminVerification: boolean;
+	};
+}
 
 /**
  * Represents a type that combines the properties of `tsPageContentInsert`
@@ -397,6 +416,40 @@ export const AuthErrorTagsEntries = [
 ] as const;
 
 /**
+ * Represents the latest NPM version information.
+ */
+export interface LatestNPMVersion {
+	version: string;
+	lastCacheUpdate: Date;
+}
+
+/**
+ * Response type for successful deletion operations.
+ */
+export interface SuccessResponse {
+	status: 'success';
+	message: string;
+}
+
+/**
+ * Response type for error scenarios.
+ */
+export interface ErrorResponse {
+	status: 'error';
+	message: string;
+}
+
+/**
+ * Union type representing the result of a deletion operation.
+ */
+export type DeletionResult = SuccessResponse | ErrorResponse;
+
+/**
+ * Response type for deletion operations.
+ */
+export type DeletionResponse = Effect.Effect<DeletionResult, never, never>;
+
+/**
  * Represents the different error tags that can occur during authentication operations.
  */
 export type AuthErrorTags = (typeof AuthErrorTagsEntries)[number];
@@ -404,10 +457,7 @@ export type AuthErrorTags = (typeof AuthErrorTagsEntries)[number];
 /**
  * Represents the data returned after an authentication deletion operation.
  */
-export type AuthDeletionData = {
-	status: 'success' | 'error';
-	message: string;
-};
+export type AuthDeletionData = DeletionResult;
 
 /**
  * Represents the effect type for authentication deletion responses.
@@ -422,3 +472,74 @@ export type AuthDeletionResponse = Effect.Effect<AuthDeletionData, never, never>
 export type AuthErrorHandlers = {
 	[K in AuthErrorTags]: () => AuthDeletionResponse;
 };
+
+/**
+ * Casts the given id and data into a DynamicConfigEntry.
+ *
+ * @template T - The type of the data in the configuration entry.
+ * @param param0 - An object containing the id and data.
+ * @returns An effect that yields a DynamicConfigEntry with the given id and data.
+ */
+export const castData = <T>({
+	id,
+	data,
+}: {
+	id: string;
+	data: T;
+}): Effect.Effect<DynamicConfigEntry<T>, never, never> =>
+	Effect.succeed({
+		id,
+		data,
+	});
+
+/**
+ * Ranks available in the system.
+ */
+export const ranks = ['owner', 'admin', 'editor', 'visitor'] as const;
+
+/**
+ * Type representing the possible ranks.
+ */
+export type Ranks = (typeof ranks)[number];
+
+/**
+ * Input parameters for paginated queries.
+ *
+ * @property limit - The maximum number of items to return.
+ * @property offset - The number of items to skip before starting to collect the result set.
+ */
+export type PaginateInput = {
+	limit: number;
+	offset: number;
+};
+
+/**
+ * CombinedPageUpdateData
+ *
+ * Type representing the combined data required to update both page data and page content.
+ */
+export type CombinedPageUpdateData = {
+	pageData: tsPageData['Update']['Type'];
+	pageContent: tsPageContent['Update']['Type'];
+};
+
+/**
+ * Represents the data required to insert a new page.
+ */
+export interface PageInsert {
+	pageData: OptionalId<string, (typeof StudioCMSPageData)['Insert']['Type']>;
+	pageContent: CombinedInsertContent;
+}
+
+/**
+ * Represents an array of PageInsert objects.
+ */
+export type MultiPageInsert = PageInsert[];
+
+/**
+ * Utility type to make the 'id' property optional in a given type T.
+ *
+ * @template IDType - The type of the 'id' property.
+ * @template T - The original type containing the 'id' property.
+ */
+export type OptionalId<IDType, T> = Omit<T, 'id'> & { id?: IDType };

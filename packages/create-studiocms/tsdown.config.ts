@@ -7,4 +7,8 @@ export default defineConfig({
 	deps: {
 		onlyBundle: false,
 	},
+	outExtensions: () => ({
+		js: '.mjs',
+		dts: '.d.mts',
+	}),
 });

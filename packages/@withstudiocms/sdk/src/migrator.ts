@@ -1,15 +1,11 @@
 /// <reference types="vite/client" />
 /** biome-ignore-all lint/suspicious/noExplicitAny: Kysely Requirement */
 
-import type { Effect } from '@withstudiocms/effect';
 import type { MigratorError } from '@withstudiocms/kysely/core/errors';
-import { makeMigratorLive } from '@withstudiocms/kysely/core/migrator';
+import { type MigratorService, makeMigratorLive } from '@withstudiocms/kysely/core/migrator';
 import type { Dialect, Kysely } from '@withstudiocms/kysely/kysely';
-import type {
-	Migration,
-	MigrationInfo,
-	MigrationResultSet,
-} from '@withstudiocms/kysely/kysely-migration';
+import type { Migration } from '@withstudiocms/kysely/kysely-migration';
+import type { Effect } from 'effect';
 
 /**
  * Dynamically imports a migration module by its name.
@@ -61,13 +57,5 @@ const migrationIndex: Record<string, Migration> = {
  */
 export const getMigratorLive = <Schema>(
 	dialect: Dialect
-): Effect.Effect<
-	{
-		readonly toLatest: Effect.Effect<MigrationResultSet, MigratorError, never>;
-		readonly down: Effect.Effect<MigrationResultSet, MigratorError, never>;
-		readonly up: Effect.Effect<MigrationResultSet, MigratorError, never>;
-		readonly status: Effect.Effect<readonly MigrationInfo[], MigratorError, never>;
-	},
-	MigratorError,
-	never
-> => makeMigratorLive<Schema>(dialect, migrationIndex);
+): Effect.Effect<MigratorService, MigratorError, never> =>
+	makeMigratorLive<Schema>(dialect, migrationIndex);

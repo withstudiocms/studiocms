@@ -1,4 +1,4 @@
-import type { ComponentRegistryEntry } from '../types.js';
+import type { ComponentRegistryEntry } from '../types';
 
 /**
  * Internal virtual module ID for the component registry.

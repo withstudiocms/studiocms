@@ -1,18 +1,3 @@
-import type { BinaryLike } from 'node:crypto';
-import type { Effect } from '@withstudiocms/effect';
-import type { ScryptError } from '@withstudiocms/effect/scrypt';
-
-/**
- * Mocked internal Scrypt type
- */
-export type IScrypt = Effect.Effect<
-	{
-		run: (password: BinaryLike) => Effect.Effect<Buffer<ArrayBufferLike>, ScryptError, never>;
-	},
-	never,
-	never
->;
-
 /**
  * Represents a user session with expiration information.
  *
@@ -224,7 +209,6 @@ export interface UserTools {
  * @property userTools - Optional utilities or tools related to user management.
  */
 export interface UserConfig {
-	Scrypt: IScrypt;
 	session: Required<SessionConfig>;
 	userTools?: UserTools;
 }
