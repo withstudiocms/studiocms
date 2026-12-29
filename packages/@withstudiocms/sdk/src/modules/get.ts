@@ -1,10 +1,9 @@
-/** @effect-diagnostics effectSucceedWithVoid:skip-file */
-import { Effect, type ParseResult, Schema } from '@withstudiocms/effect';
-import type { DBCallbackFailure } from '@withstudiocms/kysely/client';
-import type { DatabaseError } from '@withstudiocms/kysely/core/errors';
-import CacheService from '../../cache.js';
-import { cacheKeyGetters, cacheTags } from '../../consts.js';
-import { DBClientLive, SDKDefaults } from '../../context.js';
+import { Context, Effect, Layer, Schema } from 'effect';
+import { CacheService } from 'effectify/cache';
+import type { Merge } from 'effectify/merge';
+import { cacheKeyGetters, cacheTags } from '../consts';
+import { DBClientLive, SDKDefaults, type StorageManagerResolver } from '../context';
+import { KillSwitch, StudioCMSSDKError } from '../errors';
 import {
 	StudioCMSPageData,
 	StudioCMSPageDataCategories,
@@ -12,30 +11,30 @@ import {
 	StudioCMSPageFolderStructure,
 	StudioCMSPermissions,
 	StudioCMSUsersTable,
-} from '../../tables.js';
-import type {
-	CombinedPageData,
-	MetaOnlyPageData,
-	PageDataReturnType,
-	SingleRank,
-	tsPageDataSelect,
-	tsUsersSelect,
-} from '../../types.js';
-import SDKConfigModule from '../config/index.js';
-import { type CollectorError, SDKCollectors } from '../util/collectors.js';
-import { type FolderTreeError, SDKFolderTree } from '../util/folderTree.js';
-import { GetFromNPM } from '../util/getFromNPM.js';
-import { SDKUsers, type UsersError } from '../util/users.js';
-
-/**
- * Ranks available in the system.
- */
-const ranks = ['owner', 'admin', 'editor', 'visitor'] as const;
-
-/**
- * Type representing the possible ranks.
- */
-type Ranks = (typeof ranks)[number];
+} from '../tables';
+import {
+	type CombinedPageData,
+	type CombinedRank,
+	type CombinedUserData,
+	type DynamicConfigEntry,
+	type FolderListItem,
+	type FolderNode,
+	type LatestNPMVersion,
+	type MetaOnlyPageData,
+	type PageDataReturnType,
+	type PaginateInput,
+	type Ranks,
+	ranks,
+	type SingleRank,
+	type StudioCMSSiteConfig,
+	type tsPageDataCategoriesSelect,
+	type tsPageDataSelect,
+	type tsPageDataTagsSelect,
+	type tsPageFolderSelect,
+	type tsUsersSelect,
+} from '../types';
+import { SDKConfigModule } from './config';
+import { SDKUtilModule } from './util';
 
 /**
  * Helper type for partial permission list.
@@ -44,147 +43,283 @@ type Ranks = (typeof ranks)[number];
  * This type maps each rank to a function that returns an Effect yielding an array of SingleRank objects.
  */
 type PartialPermissionList = Record<
-	`${(typeof ranks)[number]}s`,
-	() => Effect.Effect<SingleRank[], UsersError | DBCallbackFailure | DatabaseError, never>
+	`${Ranks}s`,
+	() => Effect.Effect<SingleRank[], StudioCMSSDKError, never>
 >;
 
 /**
- * Input parameters for paginated queries.
- *
- * @property limit - The maximum number of items to return.
- * @property offset - The number of items to skip before starting to collect the result set.
+ * Module for retrieving permission lists.
  */
-export type PaginateInput = {
-	limit: number;
-	offset: number;
-};
-
-/**
- * Error class for pagination-related issues.
- */
-export class PaginateError extends Error {
-	readonly _tag = 'PaginateError';
+interface GetPermissionsListsModule extends PartialPermissionList {
+	/**
+	 * Retrieves all combined ranks with their corresponding users.
+	 *
+	 * @returns An array of combined rank records.
+	 */
+	all: () => Effect.Effect<CombinedRank[], StudioCMSSDKError, never>;
 }
 
 /**
- * KillSwitch used to short-circuit Effect chains.
+ * Module for retrieving users.
  */
-export class KillSwitch {
-	readonly _tag = 'KillSwitch';
+interface GetUsersModule {
+	/**
+	 * Retrieves all users excluding the ghost user.
+	 *
+	 * @returns An array of user data records.
+	 */
+	all: () => Effect.Effect<CombinedUserData[], StudioCMSSDKError, never>;
+	/**
+	 * Retrieves a user by their ID.
+	 *
+	 * @param userId - The ID of the user to fetch.
+	 * @returns The user data record if found, otherwise undefined.
+	 */
+	byId: (userId: string) => Effect.Effect<CombinedUserData | undefined, StudioCMSSDKError, never>;
+	/**
+	 * Retrieves a user by their username.
+	 *
+	 * @param username - The username of the user to fetch.
+	 * @returns The user data record if found, otherwise undefined.
+	 */
+	byUsername: (
+		username: string
+	) => Effect.Effect<CombinedUserData | undefined, StudioCMSSDKError, never>;
+	/**
+	 * Retrieves a user by their email.
+	 *
+	 * @param email - The email of the user to fetch.
+	 * @returns The user data record if found, otherwise undefined.
+	 */
+	byEmail: (email: string) => Effect.Effect<CombinedUserData | undefined, StudioCMSSDKError, never>;
 }
 
 /**
- * SDKGetModule
- *
- * Effect generator that assembles and returns a read-only "GET" API for the StudioCMS SDK.
- * The module wires together database access, collectors, folder-tree utilities, caching/memoization,
- * schema decoding/encoding and other supporting services to produce a single object with
- * convenient, type-safe Effect-based getters.
- *
- * Key characteristics
- * - Returns an object `GET` containing grouped read operations (permissions, users, folders, pages, site config, etc.).
- * - All operations return Effect-based results (Effect.Effect<...>) and are composed with validation, decoding and error handling.
- * - Uses memoization with cache keys/tags for page-, folder- and tree-related queries to avoid redundant work.
- * - Uses collectors to supplement raw DB rows with computed/aggregated "collected" data for pages and users.
- * - Read-only: operations query database and services but do not mutate state.
- *
- * Main API surface (high level)
- * - GET.permissionsLists
- *   - all: returns combined ranks with their users.
- *   - <rank>s: dynamically generated convenience functions for each rank (e.g. owners, admins, editors, visitors).
- *
- * - GET.users
- *   - all(): returns all users (ghost user filtered out) with collected user data.
- *   - byId(id): returns collected user data for a user id or undefined if not found.
- *   - byUsername(username): returns collected user data for a username or undefined if not found.
- *   - byEmail(email): returns collected user data for an email or undefined if not found.
- *
- * - GET.folder(folderId)
- *   - Returns a memoized folder lookup by id (decoded).
- *
- * - GET.folderTree()
- *   - Returns the folder structure built from folder definitions (memoized).
- *
- * - GET.folderList()
- *   - Returns a list of available folders (memoized).
- *
- * - GET.siteConfig
- *   - Proxy to SDK config getter for site configuration.
- *
- * - GET.latestVersion()
- *   - Fetches the latest published version of StudioCMS from NPM.
- *
- * - GET.pages(includeDrafts?, metaOnly?, paginate?)
- *   - Returns all pages (optionally paginated) and supports:
- *     - includeDrafts: include drafts when true.
- *     - metaOnly: when true returns meta-only representations (no defaultContent / multiLangContent).
- *   - Validates pagination inputs (non-negative; default limit fallback).
- *   - Uses memoized per-page collectors and returns either CombinedPageData[] or MetaOnlyPageData[].
- *   - Errors are typed (e.g. DBCallbackFailure, FolderTreeError, DatabaseError, ParseResult.ParseError,
- *     PaginateError, CollectorError) — all surfaced through Effects.
- *
- * - GET.page.byId(id, metaOnly?)
- *   - Fetches a single page by id, collects full page data (or meta-only when requested).
- *   - Returns the page data or `undefined` when not found.
- *
- * - GET.page.bySlug(slug, metaOnly?)
- *   - Fetches a single page by slug, collects full page data (or meta-only when requested).
- *   - Returns the page data or `undefined` when not found.
- *
- * - GET.packagePages(packageName, metaOnly?)
- *   - Returns pages associated with a package. If none found, returns an empty array.
- *
- * - GET.folderPages(idOrName, includeDrafts?, metaOnly?, paginate?)
- *   - Returns pages that belong to the given folder (identified by id or name).
- *   - Supports same filtering, metaOnly and pagination semantics as GET.pages.
- *
- * - GET.pageFolderTree(excludeDrafts?)
- *   - Returns a full folder tree structure enriched with pages placed into their folders.
- *   - Built by merging folder definitions and page data, memoized for efficiency.
- *   - Supports excluding draft pages when `excludeDrafts` is true.
- *
- * Implementation notes
- * - Internal helpers:
- *   - Schema-validated DB accessors (withCodec/withDecoder) provide typed DB reads.
- *   - collectUserData / collectPageData transform raw DB rows into richer domain objects.
- *   - memoize wraps potentially expensive collectors with cache keys and tags.
- *   - validatePagination enforces sane paging and returns a PaginateError for invalid input.
- *   - convertCombinedPageDataToMetaOnly strips content fields to produce meta-only return shapes.
- *   - Some flows use a KillSwitch sentinel to convert "not found" database results into benign undefined/empty results.
- *
- * Errors
- * - All functions return their results wrapped in Effect.Effect; errors from decoding, DB callbacks,
- *   collectors, pagination validation, or folder-tree construction flow through the Effect error channel.
- * - Page-related getters document a union of possible errors (DBCallbackFailure | FolderTreeError | DatabaseError |
- *   ParseResult.ParseError | PaginateError | CollectorError).
- *
- * Example usage (conceptual)
- * - GET.users.all()            -> Effect yielding collected user list
- * - GET.page.byId("abc")       -> Effect yielding CombinedPageData | undefined
- *
- * Returns
- * - An object (`GET`) with the described grouped read-only operations; each operation is an Effect-producing function.
+ * Module for retrieving pages.
  */
-export const SDKGetModule = Effect.gen(function* () {
+interface GetPagesModule {
+	/**
+	 * Retrieves a page by its ID.
+	 *
+	 * @param id - The ID of the page to fetch.
+	 * @returns The page data record if found, otherwise undefined.
+	 */
+	byId: {
+		(id: string): Effect.Effect<CombinedPageData | undefined, StudioCMSSDKError, never>;
+		(
+			id: string,
+			metaOnly?: boolean
+		): Effect.Effect<MetaOnlyPageData | undefined, StudioCMSSDKError, never>;
+	};
+	/**
+	 * Retrieves a page by its slug.
+	 *
+	 * @param slug - The slug of the page to fetch.
+	 * @returns The page data record if found, otherwise undefined.
+	 */
+	bySlug: {
+		(slug: string): Effect.Effect<CombinedPageData | undefined, StudioCMSSDKError, never>;
+		(
+			slug: string,
+			metaOnly?: boolean
+		): Effect.Effect<MetaOnlyPageData | undefined, StudioCMSSDKError, never>;
+	};
+}
+
+/**
+ * Module for retrieving categories.
+ */
+interface GetCategoriesModule {
+	/**
+	 * Retrieves all categories.
+	 *
+	 * @returns An array of category records.
+	 */
+	getAll: () => Effect.Effect<readonly tsPageDataCategoriesSelect[], StudioCMSSDKError, never>;
+	/**
+	 * Retrieves a category by its ID.
+	 *
+	 * @param categoryId - The ID of the category to fetch.
+	 * @returns The category record if found, otherwise undefined.
+	 */
+	byId: (
+		categoryId: number
+	) => Effect.Effect<tsPageDataCategoriesSelect | undefined, StudioCMSSDKError, never>;
+	/**
+	 * Retrieves a category by its slug.
+	 *
+	 * @param slug - The slug of the category to fetch.
+	 * @returns The category record if found, otherwise undefined.
+	 */
+	bySlug: (
+		slug: string
+	) => Effect.Effect<tsPageDataCategoriesSelect | undefined, StudioCMSSDKError, never>;
+}
+
+/**
+ * Module for retrieving tags.
+ */
+interface GetTagsModule {
+	/**
+	 * Retrieves all tags.
+	 *
+	 * @returns An array of tag records.
+	 */
+	getAll: () => Effect.Effect<readonly tsPageDataTagsSelect[], StudioCMSSDKError, never>;
+	/**
+	 * Retrieves a tag by its ID.
+	 *
+	 * @param tagId - The ID of the tag to fetch.
+	 * @returns The tag record if found, otherwise undefined.
+	 */
+	byId: (
+		tagId: number
+	) => Effect.Effect<tsPageDataTagsSelect | undefined, StudioCMSSDKError, never>;
+	/**
+	 * Retrieves a tag by its slug.
+	 *
+	 * @param slug - The slug of the tag to fetch.
+	 * @returns The tag record if found, otherwise undefined.
+	 */
+	bySlug: (
+		slug: string
+	) => Effect.Effect<tsPageDataTagsSelect | undefined, StudioCMSSDKError, never>;
+}
+
+/**
+ * Main module for retrieving various entities.
+ */
+export interface GetModule {
+	/**
+	 * Lists of permissions categorized by user ranks.
+	 */
+	permissionsLists: GetPermissionsListsModule;
+	/**
+	 * User-related GET operations.
+	 */
+	users: GetUsersModule;
+	/**
+	 * Utilities to get pages by specific criteria.
+	 */
+	page: GetPagesModule;
+	/**
+	 * Category-related GET operations.
+	 */
+	categories: GetCategoriesModule;
+	/**
+	 * Tag-related GET operations.
+	 */
+	tags: GetTagsModule;
+	/**
+	 * Retrieves a folder by its ID.
+	 *
+	 * @param folderId - The ID of the folder to fetch.
+	 * @returns The folder record if found, otherwise undefined.
+	 */
+	folder: (
+		folderId: string
+	) => Effect.Effect<tsPageFolderSelect | undefined, StudioCMSSDKError, never>;
+	/**
+	 * Retrieves the folder tree structure.
+	 *
+	 * @returns The folder tree structure.
+	 */
+	folderTree: () => Effect.Effect<FolderNode[], StudioCMSSDKError, never>;
+	/**
+	 * Retrieves a list of folders.
+	 *
+	 * @returns An array of folder records.
+	 */
+	folderList: () => Effect.Effect<FolderListItem[], StudioCMSSDKError, never>;
+	/**
+	 * Retrieves the site configuration.
+	 *
+	 * @returns The site configuration object.
+	 */
+	siteConfig: () => Effect.Effect<
+		DynamicConfigEntry<StudioCMSSiteConfig> | undefined,
+		StudioCMSSDKError,
+		never
+	>;
+	/**
+	 * Retrieves the latest version of StudioCMS from NPM.
+	 *
+	 * @returns The latest version string.
+	 */
+	latestVersion: () => Effect.Effect<LatestNPMVersion, StudioCMSSDKError, never>;
+	/**
+	 * Retrieves all pages.
+	 *
+	 * @returns An array of page data records.
+	 */
+	pages: {
+		(
+			includeDrafts?: boolean | undefined,
+			metaOnly?: false | undefined,
+			paginate?: PaginateInput | undefined
+		): Effect.Effect<CombinedPageData[], StudioCMSSDKError, never>;
+		(
+			includeDrafts?: boolean | undefined,
+			metaOnly?: true,
+			paginate?: PaginateInput
+		): Effect.Effect<MetaOnlyPageData[], StudioCMSSDKError, never>;
+	};
+	/**
+	 * Retrieves pages associated with a specific package.
+	 *
+	 * @param packageName - The name of the package to fetch pages for.
+	 * @returns An array of page data records associated with the specified package.
+	 */
+	packagePages: {
+		(packageName: string): Effect.Effect<CombinedPageData[], StudioCMSSDKError, never>;
+		(
+			packageName: string,
+			metaOnly?: boolean
+		): Effect.Effect<MetaOnlyPageData[], StudioCMSSDKError, never>;
+	};
+	/**
+	 * Retrieves pages within a specific folder.
+	 *
+	 * @param idOrName - The ID or name of the folder.
+	 * @returns An array of page data records within the specified folder.
+	 */
+	folderPages: {
+		(
+			idOrName: string,
+			includeDrafts?: boolean | undefined,
+			metaOnly?: false | undefined,
+			paginate?: PaginateInput | undefined
+		): Effect.Effect<CombinedPageData[], StudioCMSSDKError, never>;
+		(
+			idOrName: string,
+			includeDrafts?: boolean | undefined,
+			metaOnly?: true,
+			paginate?: PaginateInput
+		): Effect.Effect<MetaOnlyPageData[], StudioCMSSDKError, never>;
+	};
+	/**
+	 * Retrieves the page folder tree structure.
+	 *
+	 * @returns The page folder tree structure.
+	 */
+	pageFolderTree: (
+		excludeDrafts?: boolean
+	) => Effect.Effect<FolderNode[], StudioCMSSDKError, never>;
+}
+
+const makeGetModuleService = Effect.gen(function* () {
 	const [
 		{ withCodec, withDecoder },
-		{ verifyRank, combineRanks },
-		{ collectUserData, collectPageData },
+		{
+			Users: { verifyRank, combineRanks },
+			Collectors: { collectUserData, collectPageData },
+			FolderTree: { buildFolderTree, getAvailableFolders, addPageToFolderTree },
+			GetFromNPM: { getVersion },
+		},
 		{ siteConfig: sdkSiteConfig },
 		{ GhostUserDefaults },
 		{ memoize },
-		{ buildFolderTree, getAvailableFolders, addPageToFolderTree },
-		{ getVersion },
-	] = yield* Effect.all([
-		DBClientLive,
-		SDKUsers,
-		SDKCollectors,
-		SDKConfigModule,
-		SDKDefaults,
-		CacheService,
-		SDKFolderTree,
-		GetFromNPM,
-	]);
+	] = yield* Effect.all([DBClientLive, SDKUtilModule, SDKConfigModule, SDKDefaults, CacheService]);
 
 	// ===================================================
 	// DB Operations
@@ -420,7 +555,10 @@ export const SDKGetModule = Effect.gen(function* () {
 		Effect.all({
 			permissions: _getCurrentPermissions(),
 			users: _getUsers(),
-		}).pipe(Effect.flatMap(_verifyRank(rank)));
+		}).pipe(
+			Effect.flatMap(_verifyRank(rank)),
+			Effect.catch((cause) => new StudioCMSSDKError(cause))
+		);
 
 	/**
 	 * Combines a rank with its corresponding users.
@@ -445,7 +583,7 @@ export const SDKGetModule = Effect.gen(function* () {
 			}: {
 				users: readonly (typeof StudioCMSUsersTable.Select)['Type'][];
 				permissions: readonly (typeof StudioCMSPermissions.Select)['Type'][];
-			}): Effect.Effect<[Ranks, SingleRank[]][], UsersError, never> =>
+			}): Effect.Effect<[Ranks, SingleRank[]][], StudioCMSSDKError, never> =>
 				Effect.forEach(ranks, (rank) =>
 					verifyRank(users, permissions, rank).pipe(Effect.map((res) => [rank, res] as const))
 				)
@@ -463,7 +601,8 @@ export const SDKGetModule = Effect.gen(function* () {
 		}).pipe(
 			Effect.flatMap(_processAndVerifyRanks(ranks)),
 			Effect.flatMap(Effect.forEach(_combineRanks)),
-			Effect.map((data) => data.flat())
+			Effect.map((data) => data.flat()),
+			Effect.catch((cause) => new StudioCMSSDKError(cause))
 		)
 	);
 
@@ -485,7 +624,8 @@ export const SDKGetModule = Effect.gen(function* () {
 	const _getAllUsers = Effect.fn(() =>
 		_getUsers().pipe(
 			Effect.flatMap(_filterOutGhostUser),
-			Effect.flatMap(Effect.forEach(collectUserData))
+			Effect.flatMap(Effect.forEach(collectUserData)),
+			Effect.catch((cause) => new StudioCMSSDKError(cause))
 		)
 	);
 
@@ -497,7 +637,8 @@ export const SDKGetModule = Effect.gen(function* () {
 	 */
 	const _getUserByIdExposed = Effect.fn((userId: string) =>
 		_getUserById(userId).pipe(
-			Effect.flatMap((user) => (user ? collectUserData(user) : Effect.succeed(undefined)))
+			Effect.flatMap((user) => (user ? collectUserData(user) : Effect.succeed(undefined))),
+			Effect.catch((cause) => new StudioCMSSDKError(cause))
 		)
 	);
 
@@ -509,7 +650,8 @@ export const SDKGetModule = Effect.gen(function* () {
 	 */
 	const _getUserByUsernameExposed = Effect.fn((username: string) =>
 		_getUserByUsername(username).pipe(
-			Effect.flatMap((user) => (user ? collectUserData(user) : Effect.succeed(undefined)))
+			Effect.flatMap((user) => (user ? collectUserData(user) : Effect.succeed(undefined))),
+			Effect.catch((cause) => new StudioCMSSDKError(cause))
 		)
 	);
 
@@ -521,7 +663,8 @@ export const SDKGetModule = Effect.gen(function* () {
 	 */
 	const _getUserByEmailExposed = Effect.fn((email: string) =>
 		_getUserByEmail(email).pipe(
-			Effect.flatMap((user) => (user ? collectUserData(user) : Effect.succeed(undefined)))
+			Effect.flatMap((user) => (user ? collectUserData(user) : Effect.succeed(undefined))),
+			Effect.catch((cause) => new StudioCMSSDKError(cause))
 		)
 	);
 
@@ -533,7 +676,9 @@ export const SDKGetModule = Effect.gen(function* () {
 	 */
 	const validatePagination = Effect.fn(function* (paginate: PaginateInput) {
 		if (paginate.limit < 0 || paginate.offset < 0) {
-			return yield* Effect.fail(new PaginateError('Pagination values must be non-negative'));
+			return yield* Effect.fail(
+				new StudioCMSSDKError({ message: 'Pagination values must be non-negative' })
+			);
 		}
 		if (paginate.limit === 0) {
 			paginate.limit = 10;
@@ -584,28 +729,17 @@ export const SDKGetModule = Effect.gen(function* () {
 			? validatePagination(paginate).pipe(Effect.flatMap(_getAllPagesPaginated))
 			: _getAllPagesBase();
 
-	/**
-	 * Errors that can occur while retrieving all pages.
-	 */
-	type _PossiblePagesErrors =
-		| DBCallbackFailure
-		| FolderTreeError
-		| DatabaseError
-		| ParseResult.ParseError
-		| PaginateError
-		| CollectorError;
-
 	function _getAllPages(
 		includeDrafts?: boolean,
 		metaOnly?: false,
 		paginate?: PaginateInput
-	): Effect.Effect<CombinedPageData[], _PossiblePagesErrors, never>;
+	): Effect.Effect<CombinedPageData[], StudioCMSSDKError, never>;
 
 	function _getAllPages(
 		includeDrafts?: boolean,
 		metaOnly?: true,
 		paginate?: PaginateInput
-	): Effect.Effect<MetaOnlyPageData[], _PossiblePagesErrors, never>;
+	): Effect.Effect<MetaOnlyPageData[], StudioCMSSDKError, never>;
 
 	/**
 	 * Retrieves all pages with optional filtering and pagination.
@@ -631,17 +765,24 @@ export const SDKGetModule = Effect.gen(function* () {
 					})
 				)
 			),
-			Effect.map((data) => (metaOnly ? convertCombinedPageDataToMetaOnly(data) : data))
+			Effect.map((data) => (metaOnly ? convertCombinedPageDataToMetaOnly(data) : data)),
+			Effect.catchTags({
+				DBCallbackFailure: (cause) =>
+					new StudioCMSSDKError({ message: 'Database callback failure', cause }),
+				NotFoundError: (cause) => new StudioCMSSDKError({ message: 'Not found error', cause }),
+				QueryError: (cause) => new StudioCMSSDKError({ message: 'Query error', cause }),
+				QueryParseError: (cause) => new StudioCMSSDKError({ message: 'Query parse error', cause }),
+			})
 		);
 	}
 
 	function _getPageById(
 		id: string
-	): Effect.Effect<CombinedPageData | undefined, _PossiblePagesErrors, never>;
+	): Effect.Effect<CombinedPageData | undefined, StudioCMSSDKError, never>;
 	function _getPageById(
 		id: string,
 		metaOnly?: boolean
-	): Effect.Effect<MetaOnlyPageData | undefined, _PossiblePagesErrors, never>;
+	): Effect.Effect<MetaOnlyPageData | undefined, StudioCMSSDKError, never>;
 
 	/**
 	 * Retrieves a page by its ID with optional meta-only data.
@@ -665,17 +806,17 @@ export const SDKGetModule = Effect.gen(function* () {
 			Effect.map((data) => (metaOnly === true ? convertCombinedPageDataToMetaOnly(data) : data)),
 			Effect.catchTag('KillSwitch', () => Effect.succeed(undefined))
 		) as typeof metaOnly extends true
-			? Effect.Effect<MetaOnlyPageData | undefined, _PossiblePagesErrors, never>
-			: Effect.Effect<CombinedPageData | undefined, _PossiblePagesErrors, never>;
+			? Effect.Effect<MetaOnlyPageData | undefined, StudioCMSSDKError, never>
+			: Effect.Effect<CombinedPageData | undefined, StudioCMSSDKError, never>;
 	}
 
 	function _getPageBySlug(
 		slug: string
-	): Effect.Effect<CombinedPageData | undefined, _PossiblePagesErrors, never>;
+	): Effect.Effect<CombinedPageData | undefined, StudioCMSSDKError, never>;
 	function _getPageBySlug(
 		slug: string,
 		metaOnly?: boolean
-	): Effect.Effect<MetaOnlyPageData | undefined, _PossiblePagesErrors, never>;
+	): Effect.Effect<MetaOnlyPageData | undefined, StudioCMSSDKError, never>;
 
 	/**
 	 * Retrieves a page by its slug with optional meta-only data.
@@ -699,17 +840,17 @@ export const SDKGetModule = Effect.gen(function* () {
 			Effect.map((data) => (metaOnly === true ? convertCombinedPageDataToMetaOnly(data) : data)),
 			Effect.catchTag('KillSwitch', () => Effect.succeed(undefined))
 		) as typeof metaOnly extends true
-			? Effect.Effect<MetaOnlyPageData | undefined, _PossiblePagesErrors, never>
-			: Effect.Effect<CombinedPageData | undefined, _PossiblePagesErrors, never>;
+			? Effect.Effect<MetaOnlyPageData | undefined, StudioCMSSDKError, never>
+			: Effect.Effect<CombinedPageData | undefined, StudioCMSSDKError, never>;
 	}
 
 	function _getPackagesPages(
 		packageName: string
-	): Effect.Effect<CombinedPageData[], _PossiblePagesErrors, never>;
+	): Effect.Effect<CombinedPageData[], StudioCMSSDKError, never>;
 	function _getPackagesPages(
 		packageName: string,
 		metaOnly?: boolean
-	): Effect.Effect<MetaOnlyPageData[], _PossiblePagesErrors, never>;
+	): Effect.Effect<MetaOnlyPageData[], StudioCMSSDKError, never>;
 
 	/**
 	 * Retrieves pages associated with a specific package with optional meta-only data.
@@ -733,8 +874,8 @@ export const SDKGetModule = Effect.gen(function* () {
 			Effect.map((data) => (metaOnly === true ? convertCombinedPageDataToMetaOnly(data) : data)),
 			Effect.catchTag('KillSwitch', () => Effect.succeed([]))
 		) as typeof metaOnly extends true
-			? Effect.Effect<MetaOnlyPageData[], _PossiblePagesErrors, never>
-			: Effect.Effect<CombinedPageData[], _PossiblePagesErrors, never>;
+			? Effect.Effect<MetaOnlyPageData[], StudioCMSSDKError, never>
+			: Effect.Effect<CombinedPageData[], StudioCMSSDKError, never>;
 	}
 
 	function _folderPages(
@@ -742,13 +883,13 @@ export const SDKGetModule = Effect.gen(function* () {
 		includeDrafts?: boolean,
 		metaOnly?: false,
 		paginate?: PaginateInput
-	): Effect.Effect<CombinedPageData[], _PossiblePagesErrors, never>;
+	): Effect.Effect<CombinedPageData[], StudioCMSSDKError, never>;
 	function _folderPages(
 		idOrName: string,
 		includeDrafts?: boolean,
 		metaOnly?: true,
 		paginate?: PaginateInput
-	): Effect.Effect<MetaOnlyPageData[], _PossiblePagesErrors, never>;
+	): Effect.Effect<MetaOnlyPageData[], StudioCMSSDKError, never>;
 
 	/**
 	 * Retrieves pages within a specific folder.
@@ -788,8 +929,8 @@ export const SDKGetModule = Effect.gen(function* () {
 				)
 			)
 		) as typeof metaOnly extends true
-			? Effect.Effect<MetaOnlyPageData[], _PossiblePagesErrors, never>
-			: Effect.Effect<CombinedPageData[], _PossiblePagesErrors, never>;
+			? Effect.Effect<MetaOnlyPageData[], StudioCMSSDKError, never>
+			: Effect.Effect<CombinedPageData[], StudioCMSSDKError, never>;
 	}
 
 	/**
@@ -835,7 +976,7 @@ export const SDKGetModule = Effect.gen(function* () {
 					db((client) => client.selectFrom('StudioCMSPageDataCategories').selectAll().execute()),
 			})(),
 			{ tags: [...cacheTags.categories, ...cacheTags.taxonomy] }
-		);
+		).pipe(Effect.catch((cause) => new StudioCMSSDKError(cause)));
 
 	const getCategoryById = Effect.fn((categoryId: number) =>
 		memoize(
@@ -853,7 +994,7 @@ export const SDKGetModule = Effect.gen(function* () {
 					),
 			})(categoryId),
 			{ tags: [...cacheTags.categories, ...cacheTags.taxonomy] }
-		)
+		).pipe(Effect.catch((cause) => new StudioCMSSDKError(cause)))
 	);
 
 	const getCategoryBySlug = Effect.fn((slug: string) =>
@@ -872,7 +1013,7 @@ export const SDKGetModule = Effect.gen(function* () {
 					),
 			})(slug),
 			{ tags: [...cacheTags.categories, ...cacheTags.taxonomy] }
-		)
+		).pipe(Effect.catch((cause) => new StudioCMSSDKError(cause)))
 	);
 
 	const getAllTags = () =>
@@ -884,7 +1025,7 @@ export const SDKGetModule = Effect.gen(function* () {
 					db((client) => client.selectFrom('StudioCMSPageDataTags').selectAll().execute()),
 			})(),
 			{ tags: [...cacheTags.tags, ...cacheTags.taxonomy] }
-		);
+		).pipe(Effect.catch((cause) => new StudioCMSSDKError(cause)));
 
 	const getTagById = Effect.fn((tagId: number) =>
 		memoize(
@@ -902,7 +1043,7 @@ export const SDKGetModule = Effect.gen(function* () {
 					),
 			})(tagId),
 			{ tags: [...cacheTags.tags, ...cacheTags.taxonomy] }
-		)
+		).pipe(Effect.catch((cause) => new StudioCMSSDKError(cause)))
 	);
 
 	const getTagBySlug = Effect.fn((slug: string) =>
@@ -921,7 +1062,7 @@ export const SDKGetModule = Effect.gen(function* () {
 					),
 			})(slug),
 			{ tags: [...cacheTags.tags, ...cacheTags.taxonomy] }
-		)
+		).pipe(Effect.catch((cause) => new StudioCMSSDKError(cause)))
 	);
 
 	// ===================================================
@@ -931,208 +1072,48 @@ export const SDKGetModule = Effect.gen(function* () {
 	/**
 	 * Aggregated GET operations for the SDK.
 	 */
-	const GET = {
-		/**
-		 * Lists of permissions categorized by user ranks.
-		 */
+	const GET: GetModule = {
 		permissionsLists: {
-			/**
-			 * Retrieves all combined ranks with their corresponding users.
-			 *
-			 * @returns An array of combined rank records.
-			 */
 			all: _getCombinedRanks,
-
-			// Dynamically generate functions for each rank (e.g., owners, admins, editors, visitors)
 			...ranks.reduce((acc, rank) => {
 				acc[`${rank}s`] = () => _getPermissionsByRank(rank);
 				return acc;
 			}, {} as PartialPermissionList),
 		},
-
-		/**
-		 * User-related GET operations.
-		 */
 		users: {
-			/**
-			 * Retrieves all users excluding the ghost user.
-			 *
-			 * @returns An array of user data records.
-			 */
 			all: _getAllUsers,
-
-			/**
-			 * Retrieves a user by their ID.
-			 *
-			 * @param userId - The ID of the user to fetch.
-			 * @returns The user data record if found, otherwise undefined.
-			 */
 			byId: _getUserByIdExposed,
-
-			/**
-			 * Retrieves a user by their username.
-			 *
-			 * @param username - The username of the user to fetch.
-			 * @returns The user data record if found, otherwise undefined.
-			 */
 			byUsername: _getUserByUsernameExposed,
-
-			/**
-			 * Retrieves a user by their email.
-			 *
-			 * @param email - The email of the user to fetch.
-			 * @returns The user data record if found, otherwise undefined.
-			 */
 			byEmail: _getUserByEmailExposed,
 		},
-
-		/**
-		 * Retrieves a folder by its ID.
-		 *
-		 * @param folderId - The ID of the folder to fetch.
-		 * @returns The folder record if found, otherwise undefined.
-		 */
 		folder: Effect.fn((folderId: string) =>
 			memoize(cacheKeyGetters.folder(folderId), _getFolder(folderId), {
 				tags: cacheTags.folder,
-			})
+			}).pipe(Effect.catch((cause) => new StudioCMSSDKError(cause)))
 		),
-
-		/**
-		 * Retrieves the folder tree structure.
-		 *
-		 * @returns The folder tree structure.
-		 */
 		folderTree: () => buildFolderTree,
-
-		/**
-		 * Retrieves a list of folders.
-		 *
-		 * @returns An array of folder records.
-		 */
 		folderList: () =>
 			memoize(cacheKeyGetters.folderList(), getAvailableFolders, {
 				tags: cacheTags.folderList,
 			}),
-
-		/**
-		 * Retrieves the site configuration.
-		 *
-		 * @returns The site configuration object.
-		 */
 		siteConfig: sdkSiteConfig.get,
-
-		/**
-		 * Retrieves the latest version of StudioCMS from NPM.
-		 *
-		 * @returns The latest version string.
-		 */
 		latestVersion: () => getVersion('studiocms'),
-
-		/**
-		 * Retrieves all pages.
-		 *
-		 * @returns An array of page data records.
-		 */
 		pages: _getAllPages,
-
-		/**
-		 * Utilities to get pages by specific criteria.
-		 */
 		page: {
-			/**
-			 * Retrieves a page by its ID.
-			 *
-			 * @param id - The ID of the page to fetch.
-			 * @returns The page data record if found, otherwise undefined.
-			 */
 			byId: _getPageById,
-
-			/**
-			 * Retrieves a page by its slug.
-			 *
-			 * @param slug - The slug of the page to fetch.
-			 * @returns The page data record if found, otherwise undefined.
-			 */
 			bySlug: _getPageBySlug,
 		},
-
-		/**
-		 * Retrieves pages associated with a specific package.
-		 *
-		 * @param packageName - The name of the package to fetch pages for.
-		 * @returns An array of page data records associated with the specified package.
-		 */
 		packagePages: _getPackagesPages,
-
-		/**
-		 * Retrieves pages within a specific folder.
-		 *
-		 * @param idOrName - The ID or name of the folder.
-		 * @returns An array of page data records within the specified folder.
-		 */
 		folderPages: _folderPages,
-
-		/**
-		 * Retrieves the page folder tree structure.
-		 *
-		 * @returns The page folder tree structure.
-		 */
 		pageFolderTree: _pageFolderTree,
-
-		/**
-		 * Category-related GET operations.
-		 */
 		categories: {
-			/**
-			 * Retrieves all categories.
-			 *
-			 * @returns An array of category records.
-			 */
 			getAll: getAllCategories,
-
-			/**
-			 * Retrieves a category by its ID.
-			 *
-			 * @param categoryId - The ID of the category to fetch.
-			 * @returns The category record if found, otherwise undefined.
-			 */
 			byId: getCategoryById,
-
-			/**
-			 * Retrieves a category by its slug.
-			 *
-			 * @param slug - The slug of the category to fetch.
-			 * @returns The category record if found, otherwise undefined.
-			 */
 			bySlug: getCategoryBySlug,
 		},
-
-		/**
-		 * Tag-related GET operations.
-		 */
 		tags: {
-			/**
-			 * Retrieves all tags.
-			 *
-			 * @returns An array of tag records.
-			 */
 			getAll: getAllTags,
-
-			/**
-			 * Retrieves a tag by its ID.
-			 *
-			 * @param tagId - The ID of the tag to fetch.
-			 * @returns The tag record if found, otherwise undefined.
-			 */
 			byId: getTagById,
-
-			/**
-			 * Retrieves a tag by its slug.
-			 *
-			 * @param slug - The slug of the tag to fetch.
-			 * @returns The tag record if found, otherwise undefined.
-			 */
 			bySlug: getTagBySlug,
 		},
 	};
@@ -1140,4 +1121,17 @@ export const SDKGetModule = Effect.gen(function* () {
 	return GET;
 });
 
-export default SDKGetModule;
+/**
+ * Service class for the Get module.
+ */
+export class SDKGetModule extends Context.Service<SDKGetModule, GetModule>()(
+	'@withstudiocms/sdk/src/modules/get.SDKGetModule'
+) {
+	static Make = (
+		deps: Layer.Layer<
+			SDKUtilModule | SDKConfigModule,
+			StudioCMSSDKError,
+			DBClientLive | SDKDefaults | CacheService | StorageManagerResolver | Merge
+		>
+	) => Layer.effect(this, makeGetModuleService).pipe(Layer.provide(deps));
+}

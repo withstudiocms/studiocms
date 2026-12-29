@@ -1,10 +1,6 @@
-import { Data, Effect, Schema } from '@withstudiocms/effect';
+import { Context, Effect, Layer, Schema } from 'effect';
+import { StudioCMSSDKError } from '../../errors.js';
 import type { DiffReturnType, diffItem, diffReturn, tsPageDataSelect } from '../../types.js';
-
-/**
- * Error class for parser errors.
- */
-export class ParsersError extends Data.TaggedError('ParsersError')<{ cause: unknown }> {}
 
 /**
  * Utility function to handle errors in parser functions.
@@ -15,71 +11,54 @@ export class ParsersError extends Data.TaggedError('ParsersError')<{ cause: unkn
 export const useParsersError = <T>(_try: () => T) =>
 	Effect.try({
 		try: _try,
-		catch: (cause) => new ParsersError({ cause }),
+		catch: (cause) => new StudioCMSSDKError({ cause }),
 	});
 
 /**
- * SDKParsers
- *
- * Produces a collection of Effect-aware parser utilities used by the SDK.
- *
- * The returned object contains three helpers:
- * - parseIdNumberArray(ids): Parses an unknown value into an array of numbers using the
- *   SDK's NumberArraySchema and returns an Effect that yields the parsed array or a parse error.
- * - parseIdStringArray(ids): Parses an unknown value into an array of strings using the
- *   SDK's StringArraySchema and returns an Effect that yields the parsed array or a parse error.
- * - fixDiff(items): Accepts a single diff item or an array of diff items and returns an Effect
- *   that yields the same shape with the `pageMetaData` field parsed from a JSON string into an
- *   object shaped as { start: Partial<tsPageDataSelect>, end: Partial<tsPageDataSelect> }.
- *
- * @remarks
- * - Each helper is implemented as an Effect.fn so callers receive an Effect that encapsulates
- *   parsing work and errors.
- * - fixDiff uses JSON.parse on the pageMetaData field and wraps failures using the SDK's parser
- *   error handling, so JSON or schema parsing problems are surfaced as a ParsersError.
- * - The functions preserve all other fields on the diff items while only transforming pageMetaData.
- *
- * @typeParam T - For fixDiff: the input type, constrained to either a single diffItem or an array of diffItem.
- *
- * @returns An object with three properties:
- * - parseIdNumberArray: (ids: unknown) => Effect<..., number[], ...> — yields a number array on success.
- * - parseIdStringArray: (ids: unknown) => Effect<..., string[], ...> — yields a string array on success.
- * - fixDiff: <T extends diffItem | diffItem[]>(items: T) => Effect<..., DiffReturnType<T>, ...> —
- *   yields the input diff item(s) with parsed pageMetaData.
- *
- * @example
- * // (pseudo-code demonstrating usage in an Effect context)
- * const parsers = yield* SDKParsers;
- * const numbers = yield* parsers.parseIdNumberArray(someUnknown);
- * const fixed = yield* parsers.fixDiff(someDiffOrArray);
+ * Interface defining the structure of the parsers module.
  */
-export const SDKParsers = Effect.gen(function* () {
+export interface ParsersModule {
 	/**
 	 * Parses an unknown input and casts it to an array of numbers.
 	 *
 	 * @param ids - The unknown input to parse.
 	 * @returns An effect that yields the parsed array of numbers or a parse error.
 	 */
-	const parseIdNumberArray = Effect.fn((ids: unknown) =>
-		Schema.decodeUnknown(Schema.Array(Schema.Number))(ids)
-	);
-
+	parseIdNumberArray: (ids: unknown) => Effect.Effect<readonly number[], StudioCMSSDKError, never>;
 	/**
 	 * Parses an unknown input and casts it to an array of strings.
 	 *
 	 * @param ids - The unknown input to parse.
 	 * @returns An effect that yields the parsed array of strings or a parse error.
 	 */
-	const parseIdStringArray = Effect.fn((ids: unknown) =>
-		Schema.decodeUnknown(Schema.Array(Schema.String))(ids)
-	);
-
+	parseIdStringArray: (ids: unknown) => Effect.Effect<readonly string[], StudioCMSSDKError, never>;
 	/**
 	 * Fixes the diff items by parsing the `pageMetaData` field.
 	 *
 	 * @param items - The diff items to be fixed, can be a single item or an array.
 	 * @returns An effect that yields the fixed diff items or a ParsersError.
 	 */
+	fixDiff: <T extends diffItem | diffItem[]>(
+		items: T
+	) => Effect.Effect<DiffReturnType<T>, StudioCMSSDKError, never>;
+}
+
+/**
+ * Factory function to create the SDKParsers module.
+ */
+const makeSdkParsers = Effect.gen(function* () {
+	const parseIdNumberArray = Effect.fn((ids: unknown) =>
+		Schema.decodeUnknownEffect(Schema.Array(Schema.Number))(ids).pipe(
+			Effect.catch((cause) => new StudioCMSSDKError(cause))
+		)
+	);
+
+	const parseIdStringArray = Effect.fn((ids: unknown) =>
+		Schema.decodeUnknownEffect(Schema.Array(Schema.String))(ids).pipe(
+			Effect.catch((cause) => new StudioCMSSDKError(cause))
+		)
+	);
+
 	const fixDiff = Effect.fn(<T extends diffItem | diffItem[]>(items: T) =>
 		useParsersError(() => {
 			if (Array.isArray(items)) {
@@ -112,3 +91,15 @@ export const SDKParsers = Effect.gen(function* () {
 		fixDiff,
 	};
 });
+
+/**
+ * SDKParsers service class.
+ */
+export class SDKParsers extends Context.Service<SDKParsers, ParsersModule>()(
+	'@withstudiocms/sdk/src/modules/util/parsers.SDKParsers'
+) {
+	/**
+	 * Creates a Layer for the SDKParsers service.
+	 */
+	static Make = (): Layer.Layer<SDKParsers, never, never> => Layer.effect(this, makeSdkParsers);
+}

@@ -1,6 +1,9 @@
 import { styleText } from 'node:util';
-import { Config, Effect, Layer, List, Logger, LogLevel } from '@withstudiocms/effect';
+import { Config, Effect, Layer, Logger, type LogLevel, References } from 'effect';
 
+/**
+ * Strips the 'studiocms/' prefix from a label if it exists.
+ */
 export function stripNameFromLabel(label: string): string {
 	const prefix = 'studiocms/';
 	return label.startsWith(prefix) ? label.slice(prefix.length) : label;
@@ -12,8 +15,14 @@ export function stripNameFromLabel(label: string): string {
  */
 export const loggerCache = new Map<string, SDKLogger>();
 
+/**
+ * Logger level type definition.
+ */
 export type LoggerLevel = 'debug' | 'info' | 'warn' | 'error' | 'silent'; // same as Pino
 
+/**
+ * Mapping of logger levels to numeric values for comparison and filtering.
+ */
 export const levels: Record<LoggerLevel, number> = {
 	debug: 20,
 	info: 30,
@@ -22,10 +31,16 @@ export const levels: Record<LoggerLevel, number> = {
 	silent: 90,
 };
 
+/**
+ * Options for configuring the logger instance.
+ */
 export interface LogOptions {
 	level: LoggerLevel;
 }
 
+/**
+ * Date and time format for log messages.
+ */
 const dateTimeFormat = new Intl.DateTimeFormat([], {
 	hour: '2-digit',
 	minute: '2-digit',
@@ -33,6 +48,9 @@ const dateTimeFormat = new Intl.DateTimeFormat([], {
 	hour12: false,
 });
 
+/**
+ * Returns the prefix string for a given log level.
+ */
 function getLevelPrefix(level: LoggerLevel) {
 	const levelLabel = level.toUpperCase();
 	switch (level) {
@@ -47,8 +65,11 @@ function getLevelPrefix(level: LoggerLevel) {
 	}
 }
 
-export const getEventPrefix = (level: LoggerLevel, label?: string) => {
-	const timestamp = `${dateTimeFormat.format(/* @__PURE__ */ new Date())}`;
+/**
+ * Returns the formatted event prefix for a log message, including timestamp, level, and label.
+ */
+export const getEventPrefix = (level: LoggerLevel, label?: string, date = new Date()) => {
+	const timestamp = dateTimeFormat.format(date);
 	const prefix = [];
 	if (level === 'error' || level === 'warn' || level === 'debug') {
 		prefix.push(styleText('bold', timestamp));
@@ -76,6 +97,13 @@ export const getEventPrefix = (level: LoggerLevel, label?: string) => {
 	return `${styleText('dim', prefix[0])} ${styleText('blue', prefix.splice(1).join(' '))}`;
 };
 
+/**
+ * Styles the given text with the specified style.
+ *
+ * @param style - The style to apply ('bold', 'dim', 'red', 'yellow', 'blue').
+ * @param text - The text to style.
+ * @returns The styled text.
+ */
 export class SDKLogger {
 	options: LogOptions;
 	label: string;
@@ -92,20 +120,50 @@ export class SDKLogger {
 		return new SDKLogger(this.options, label);
 	}
 
-	info(message: string) {
-		console.log(`${getEventPrefix('info', this.label)} ${message}`);
+	/**
+	 * Logs an informational message.
+	 *
+	 * @param message - The message to log.
+	 * @param date - Optional date for the log entry.
+	 */
+	info(message: string, date?: Date) {
+		console.log(`${getEventPrefix('info', this.label, date)} ${message}`);
 	}
-	warn(message: string) {
-		console.warn(`${getEventPrefix('warn', this.label)} ⚠️ ${message}`);
+
+	/**
+	 * Logs a warning message.
+	 *
+	 * @param message - The message to log.
+	 * @param date - Optional date for the log entry.
+	 */
+	warn(message: string, date?: Date) {
+		console.warn(`${getEventPrefix('warn', this.label, date)} ⚠️ ${message}`);
 	}
-	error(message: string) {
-		console.error(`${getEventPrefix('error', this.label)} ❌ ${message}`);
+
+	/**
+	 * Logs an error message.
+	 *
+	 * @param message - The message to log.
+	 * @param date - Optional date for the log entry.
+	 */
+	error(message: string, date?: Date) {
+		console.error(`${getEventPrefix('error', this.label, date)} ❌ ${message}`);
 	}
-	debug(message: string) {
-		console.debug(`${getEventPrefix('debug', this.label)} 🐛 ${message}`);
+
+	/**
+	 * Logs a debug message.
+	 *
+	 * @param message - The message to log.
+	 * @param date - Optional date for the log entry.
+	 */
+	debug(message: string, date?: Date) {
+		console.debug(`${getEventPrefix('debug', this.label, date)} 🐛 ${message}`);
 	}
 }
 
+/**
+ * The default logger instance used by the SDK.
+ */
 const _logger = new SDKLogger({ level: 'info' }, 'studiocms:runtime');
 
 /**
@@ -123,51 +181,83 @@ const _logger = new SDKLogger({ level: 'info' }, 'studiocms:runtime');
  *          - Any other log level defaults to logging messages as debug.
  * @internal
  */
-export const makeLogger = Logger.make(({ logLevel, message: _message, spans }) => {
+export const makeLogger = Logger.make(({ logLevel, message: _message, fiber, date }) => {
 	const label = 'sdk';
 	const logger =
 		loggerCache.get(label) ?? _logger.fork(`studiocms:runtime/${stripNameFromLabel(label)}`);
 	loggerCache.set(label, logger);
 
-	const list = List.toArray(spans);
+	const span = fiber.cache.span;
+	const spanPart = span?._tag === 'Span' ? ` :: ${span.name}` : '';
+	const logMessage = Array.isArray(_message)
+		? _message.map((part) => String(part)).join(' ')
+		: String(_message);
+	const message = `${logMessage}${spanPart}`;
 
-	const spanPart = list.length ? ` :: ${list.join(' › ')}` : '';
-	const message = `${String(_message)}${spanPart}`;
-
-	/* v8 ignore start */
 	switch (logLevel) {
-		case LogLevel.Trace:
-		case LogLevel.Debug: {
-			// Debug Emoji followed by message
-			logger.debug(`${message}`);
+		case 'Trace':
+		case 'Debug': {
+			logger.debug(message, date);
 			break;
 		}
-		case LogLevel.Error:
-		case LogLevel.Fatal: {
-			logger.error(`${message}`);
+		case 'Error':
+		case 'Fatal': {
+			logger.error(message, date);
 			break;
 		}
-		case LogLevel.Warning: {
-			logger.warn(`${message}`);
+		case 'Warn': {
+			logger.warn(message, date);
 			break;
 		}
-		case LogLevel.All:
-		case LogLevel.Info: {
-			logger.info(message);
+		case 'Info': {
+			logger.info(message, date);
 			break;
 		}
 		default: {
-			logger.info(message);
+			logger.info(message, date);
 		}
 	}
-	/* v8 ignore stop */
 });
 
 /**
- * Sets the logger level based on the `STUDIOCMS_LOGLEVEL` environment variable,
- * defaulting to `LogLevel.Info` if the variable is not set or invalid.
+ * Parses a string representation of a log level into the corresponding `LogLevel` value.
+ *
+ * @param level - The string representation of the log level.
+ * @returns The corresponding `LogLevel` value.
  */
-export const setLoggerLevel = Config.withDefault(
-	Config.logLevel('STUDIOCMS_LOGLEVEL'),
-	LogLevel.Info
-).pipe(Effect.andThen(Logger.minimumLogLevel), Layer.unwrapEffect);
+const parseLogLevel = (level: string): LogLevel.LogLevel => {
+	switch (level.trim().toLowerCase()) {
+		case 'all':
+			return 'All';
+		case 'trace':
+			return 'Trace';
+		case 'debug':
+			return 'Debug';
+		case 'info':
+			return 'Info';
+		case 'warn':
+		case 'warning':
+			return 'Warn';
+		case 'error':
+			return 'Error';
+		case 'fatal':
+			return 'Fatal';
+		case 'silent':
+		case 'none':
+			return 'None';
+		default:
+			return 'Info';
+	}
+};
+
+/**
+ * Sets the logger level based on the `STUDIOCMS_LOGLEVEL` environment variable,
+ * defaulting to `Info` if the variable is not set or invalid.
+ */
+export const setLoggerLevel = Layer.effect(
+	References.MinimumLogLevel,
+	Config.withDefault(Config.String('STUDIOCMS_LOGLEVEL'), 'info').pipe(
+		Effect.catchTag('ConfigError', () => Effect.succeed('info')),
+		Effect.map(parseLogLevel)
+	)
+);

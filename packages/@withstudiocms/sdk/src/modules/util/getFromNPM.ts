@@ -1,6 +1,8 @@
-import { Data, Effect, HTTPClient, Schema } from '@withstudiocms/effect';
-import { type CacheEntryStatus, CacheService } from '../../cache.js';
-import { cacheKeyGetters, cacheTags } from '../../consts.js';
+import { Context, Effect, Layer, Schema } from 'effect';
+import { type CacheEntryStatus, CacheService } from 'effectify/cache';
+import { cacheKeyGetters, cacheTags } from '../../consts';
+import { StudioCMSSDKError } from '../../errors';
+import type { LatestNPMVersion } from '../../types';
 
 /**
  * Represents the shape of an npm registry document for a specific package version.
@@ -77,14 +79,16 @@ export class NpmRegistryResponseSchema extends Schema.Class<NpmRegistryResponseS
  * Helper to process and validate the HTTP response from the NPM registry.
  */
 export const parseNpmRegistryResponse = Effect.fn(function* (response: Response) {
-	const data = yield* Effect.tryPromise(() => response.json());
-	return yield* Schema.decodeUnknown(NpmRegistryResponseSchema)(data);
+	const data = yield* Effect.tryPromise({
+		try: () => response.json(),
+		catch: (error) =>
+			new StudioCMSSDKError({
+				message: `Failed to parse NPM registry response: ${String(error)}`,
+				cause: error,
+			}),
+	});
+	return yield* Schema.decodeUnknownEffect(NpmRegistryResponseSchema)(data);
 });
-
-export class GetFromNPMError extends Data.TaggedError('GetFromNPMError')<{
-	message: string;
-	cause?: unknown;
-}> {}
 
 /**
  * Cache key for NPM package data.
@@ -97,30 +101,44 @@ export const cacheKey = cacheKeyGetters.npmPackage;
 export const cacheOpts = { tags: cacheTags.npmPackage };
 
 /**
- * An Effect service for retrieving the version of an NPM package from the NPM registry.
- *
- * @remarks
- * This service uses an HTTP client with retry logic to fetch the version information
- * for a given package and version (defaulting to 'latest') from the NPM registry.
- *
- * @example
- * ```typescript
- * const version = await GetVersionFromNPM.get('react');
- * ```
- *
- * @method get
- * @param pkg - The name of the NPM package.
- * @param ver - The version tag or number (defaults to 'latest').
- * @returns An Effect that resolves to the version string of the specified package.
+ * GetFromNPM module interface.
  */
-export const GetFromNPM = Effect.gen(function* () {
+export interface GetFromNPMModule {
+	/**
+	 * Retrieves the version information of an NPM package from the NPM registry.
+	 *
+	 * @param pkg - The name of the NPM package.
+	 * @param ver - The version tag or number (defaults to 'latest').
+	 * @returns An Effect that resolves to an object containing the version string and last cache update date.
+	 */
+	getVersion: (
+		pkg: string,
+		ver?: string | undefined
+	) => Effect.Effect<LatestNPMVersion, StudioCMSSDKError, never>;
+	/**
+	 * Retrieves the full data of an NPM package from the NPM registry.
+	 *
+	 * @param pkg - The name of the NPM package.
+	 * @param ver - The version tag or number (defaults to 'latest').
+	 * @returns An Effect that resolves to the NpmRegistryResponse of the specified package.
+	 */
+	getDataFromNPM: (
+		pkg: string,
+		ver?: string | undefined
+	) => Effect.Effect<NpmRegistryResponseSchema, StudioCMSSDKError, never>;
+}
+
+/**
+ * Factory function to create the GetFromNPM module.
+ */
+const makeGetFromNPM = Effect.gen(function* () {
 	const [{ memoize, getCacheStatus }] = yield* Effect.all([CacheService]);
 
 	const effectFetch = Effect.fn((url: string) =>
 		Effect.tryPromise({
 			try: () => fetch(url),
 			catch: (error) =>
-				new GetFromNPMError({
+				new StudioCMSSDKError({
 					message: `Failed to fetch NPM package data: ${String(error)}`,
 					cause: error,
 				}),
@@ -152,13 +170,6 @@ export const GetFromNPM = Effect.gen(function* () {
 				),
 			});
 
-	/**
-	 * Retrieves the full data of an NPM package from the NPM registry.
-	 *
-	 * @param pkg - The name of the NPM package.
-	 * @param ver - The version tag or number (defaults to 'latest').
-	 * @returns An Effect that resolves to the NpmRegistryResponse of the specified package.
-	 */
 	const getDataFromNPM = Effect.fn((pkg: string, ver?: string) =>
 		memoize(
 			cacheKey(pkg, ver || 'latest'),
@@ -166,19 +177,24 @@ export const GetFromNPM = Effect.gen(function* () {
 				Effect.flatMap(parseNpmRegistryResponse)
 			),
 			cacheOpts
-		)
+		).pipe(Effect.catchTag('SchemaError', (cause) => new StudioCMSSDKError(cause)))
 	);
 
-	/**
-	 * Retrieves the version information of an NPM package from the NPM registry.
-	 *
-	 * @param pkg - The name of the NPM package.
-	 * @param ver - The version tag or number (defaults to 'latest').
-	 * @returns An Effect that resolves to an object containing the version string and last cache update date.
-	 */
 	const getVersion = Effect.fn((pkg: string, ver?: string) =>
 		getDataFromNPM(pkg, ver).pipe(Effect.flatMap(_remapData(pkg, ver)))
 	);
 
 	return { getVersion, getDataFromNPM };
-}).pipe(Effect.provide(HTTPClient.Default));
+});
+
+/**
+ * GetFromNPM service class.
+ */
+export class GetFromNPM extends Context.Service<GetFromNPM, GetFromNPMModule>()(
+	'@withstudiocms/sdk/src/modules/util/getFromNPM'
+) {
+	/**
+	 * Factory method to create the GetFromNPM service layer.
+	 */
+	static Make = () => Layer.effect(this, makeGetFromNPM);
+}

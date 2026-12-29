@@ -24,7 +24,10 @@
     "provenance": true
   },
   "files": [
-    "dist"
+    "dist",
+		"LICENSE",
+		"CHANGELOG.md",
+		"README.md"
   ],
   "scripts": {
     "build": "tsdown --config tsdown.config.ts --clean && tsc --emitDeclarationOnly --declaration",
@@ -59,17 +62,19 @@
   },
   "type": "module",
   "dependencies": {
+    "@withstudiocms/api-spec": "workspace:^",
     "diff": "catalog:",
     "diff2html": "^3.4.56"
   },
   "devDependencies": {
     "@types/node": "catalog:",
-    "@withstudiocms/effect": "workspace:^",
     "@withstudiocms/kysely": "workspace:^",
-    "tsx": "^4.23.15"
+    "effect": "catalog:effect",
+    "effectify": "workspace:^",
+    "kysely": "catalog:kysely",
+    "zod": "catalog:astrojs-min"
   },
   "peerDependencies": {
-    "@withstudiocms/effect": "workspace:^",
     "@withstudiocms/kysely": "workspace:^",
     "effect": "catalog:effect",
     "effectify": "workspace:^",

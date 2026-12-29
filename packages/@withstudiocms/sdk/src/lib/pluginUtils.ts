@@ -1,7 +1,7 @@
-import { Effect, type ParseResult, pipe, Schema } from '@withstudiocms/effect';
+import { Effect, pipe, Schema } from 'effect';
 import type { z } from 'zod';
-import { StudioCMSSDKError } from '../errors.js';
-import type { StudioCMSPluginData } from '../tables.js';
+import { StudioCMSSDKError } from '../errors';
+import type { StudioCMSPluginData } from '../tables';
 
 /**
  * Represents a plugin data entry with a strongly-typed `data` property.
@@ -114,6 +114,11 @@ export type ValidatorOptions<T extends Schema.Struct<any> | object> =
 	// biome-ignore lint/suspicious/noExplicitAny: This is a generic type for the plugin data.
 	T extends Schema.Struct<any> ? EffectSchemaValidator<T> : JSONValidatorFn<T> | ZodValidator<T>;
 
+/**
+ * Recursively simplifies a mutable object type by removing readonly modifiers from all nested properties.
+ *
+ * @typeParam A - The type of the object to simplify.
+ */
 export type RecursiveSimplifyMutable<A> = {
 	-readonly [K in keyof A]: A[K] extends object ? RecursiveSimplifyMutable<A[K]> : A[K];
 } extends infer B
@@ -220,11 +225,11 @@ export const getValidatorFn = Effect.fn('studiocms/sdk/effect/pluginUtils/getVal
 		if ('effectSchema' in validator) {
 			// Return the Effect schema validator function
 			return (data: unknown) =>
-				Schema.decodeUnknown(validator.effectSchema)(data).pipe(
+				Schema.decodeUnknownEffect(validator.effectSchema)(data).pipe(
 					Effect.mapError(
 						(cause) =>
 							new StudioCMSSDKError({
-								message: `Schema validation failed: ${(cause as ParseResult.ParseError).message}`,
+								message: `Schema validation failed: ${(cause as Schema.SchemaError).message}`,
 								cause,
 							})
 					)

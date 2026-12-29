@@ -1,21 +1,11 @@
-import { Deepmerge, Effect, Schema } from '@withstudiocms/effect';
-import type { DBCallbackFailure } from '@withstudiocms/kysely/client';
-import type { DatabaseError } from '@withstudiocms/kysely/core/errors';
-import { CacheMissError, CacheService } from '../../cache.js';
-import { cacheKeyGetters, cacheTags } from '../../consts.js';
-import { DBClientLive, StorageManagerResolver } from '../../context.js';
-import { resolveStorageManagerUrls } from '../../lib/storage-manager.js';
-import { StudioCMSDynamicConfigSettings } from '../../tables.js';
-import type {
-	ConfigFinal,
-	DbQueryFn,
-	DynamicConfigEntry,
-	StudioCMSMailerConfig,
-	StudioCMSNotificationSettings,
-	StudioCMSSiteConfig,
-	StudioCMSTemplateConfig,
-} from '../../types.js';
+import { StudioCMSDynamicConfigSettings } from '@withstudiocms/api-spec/tables';
+import type { DatabaseError, DBCallbackFailure } from '@withstudiocms/kysely/core/errors';
+import { Context, Effect, Layer, Schema } from 'effect';
+import { CacheMissError, CacheService } from 'effectify/cache';
+import { Merge } from 'effectify/merge';
 import {
+	cacheKeyGetters,
+	cacheTags,
 	MailerConfigId,
 	MailerConfigVersion,
 	NotificationSettingsId,
@@ -24,9 +14,22 @@ import {
 	SiteConfigVersion,
 	TemplateConfigId,
 	TemplateConfigVersion,
-} from './consts.js';
-import defaultTemplates from './templates/mailer.js';
-import { castData } from './type-utils.js';
+} from '../consts';
+import { DBClientLive, StorageManagerResolver } from '../context';
+import { StudioCMSSDKError } from '../errors';
+import { resolveStorageManagerUrls } from '../lib/storage-manager';
+import defaultTemplates from '../templates/mailer';
+import {
+	type ConfigFinal,
+	castData,
+	type DbQueryFn,
+	type DynamicConfigEntry,
+	type StudioCMSDynamicConfigBase,
+	type StudioCMSMailerConfig,
+	type StudioCMSNotificationSettings,
+	type StudioCMSSiteConfig,
+	type StudioCMSTemplateConfig,
+} from '../types';
 
 /**
  * Generates a cache key for the given configuration ID.
@@ -41,13 +44,23 @@ const cacheKey = cacheKeyGetters.dynamicConfig;
  */
 const cacheOpts = { tags: cacheTags.dynamicConfig };
 
-/**
- * StudioCMS Configuration Modules
- */
-export const SDKConfigModule = Effect.gen(function* () {
+interface ConfigDynamicModule<T extends StudioCMSDynamicConfigBase> {
+	get: () => Effect.Effect<DynamicConfigEntry<T> | undefined, StudioCMSSDKError, never>;
+	update: (data: ConfigFinal<T>) => Effect.Effect<DynamicConfigEntry<T>, StudioCMSSDKError, never>;
+	init: (data: ConfigFinal<T>) => Effect.Effect<DynamicConfigEntry<T>, StudioCMSSDKError, never>;
+}
+
+export interface ConfigModule {
+	siteConfig: ConfigDynamicModule<StudioCMSSiteConfig>;
+	mailerConfig: ConfigDynamicModule<StudioCMSMailerConfig>;
+	notificationConfig: ConfigDynamicModule<StudioCMSNotificationSettings>;
+	templateConfig: ConfigDynamicModule<StudioCMSTemplateConfig>;
+}
+
+const makeSdkConfigModule = Effect.gen(function* () {
 	const [{ withCodec }, { merge }, cache, smResolver] = yield* Effect.all([
 		DBClientLive,
-		Deepmerge,
+		Merge,
 		CacheService,
 		StorageManagerResolver,
 	]);
@@ -225,9 +238,11 @@ export const SDKConfigModule = Effect.gen(function* () {
 	const get = Effect.fn(<DataType>(id: string) =>
 		cache.get<DataType>(cacheKey(id)).pipe(
 			Effect.flatMap((cached) =>
-				cached ? castData<DataType>({ id, data: cached }) : Effect.fail(new CacheMissError())
+				cached
+					? castData<DataType>({ id, data: cached })
+					: Effect.fail(new CacheMissError({ cause: `Cache miss for key: ${cacheKey(id)}` }))
 			),
-			Effect.catchTag('CacheMissError', () => freshGet<DataType>(id))
+			Effect.catchTag('effectify/cache.CacheMissError', () => freshGet<DataType>(id))
 		)
 	);
 
@@ -245,11 +260,15 @@ export const SDKConfigModule = Effect.gen(function* () {
 		 * @returns An effect that yields the site configuration entry or undefined if not found, or a database error.
 		 */
 		get: <T extends StudioCMSSiteConfig>() =>
-			get<T>(SiteConfigId).pipe(
-				Effect.flatMap(
-					resolveStorageManagerUrl<T>(['siteIcon', 'defaultOgImage', 'loginPageCustomImage'])
+			get<T>(SiteConfigId)
+				.pipe(
+					Effect.flatMap(
+						resolveStorageManagerUrl<T>(['siteIcon', 'defaultOgImage', 'loginPageCustomImage'])
+					)
 				)
-			),
+				.pipe(
+					Effect.catch((error) => new StudioCMSSDKError({ cause: error, message: error.message }))
+				),
 
 		/**
 		 * Updates the site configuration.
@@ -261,7 +280,9 @@ export const SDKConfigModule = Effect.gen(function* () {
 			update<StudioCMSSiteConfig>(SiteConfigId, {
 				...data,
 				_config_version: SiteConfigVersion,
-			}),
+			}).pipe(
+				Effect.catch((error) => new StudioCMSSDKError({ cause: error, message: error.message }))
+			),
 
 		/**
 		 * Initializes the site configuration.
@@ -273,7 +294,9 @@ export const SDKConfigModule = Effect.gen(function* () {
 			create<StudioCMSSiteConfig>(SiteConfigId, {
 				...data,
 				_config_version: SiteConfigVersion,
-			}),
+			}).pipe(
+				Effect.catch((error) => new StudioCMSSDKError({ cause: error, message: error.message }))
+			),
 	};
 
 	/**
@@ -285,7 +308,10 @@ export const SDKConfigModule = Effect.gen(function* () {
 		 *
 		 * @returns An effect that yields the mailer configuration entry or undefined if not found, or a database error.
 		 */
-		get: () => get<StudioCMSMailerConfig>(MailerConfigId),
+		get: () =>
+			get<StudioCMSMailerConfig>(MailerConfigId).pipe(
+				Effect.catch((error) => new StudioCMSSDKError({ cause: error, message: error.message }))
+			),
 
 		/**
 		 * Updates the mailer configuration.
@@ -297,7 +323,9 @@ export const SDKConfigModule = Effect.gen(function* () {
 			update<StudioCMSMailerConfig>(MailerConfigId, {
 				...data,
 				_config_version: MailerConfigVersion,
-			}),
+			}).pipe(
+				Effect.catch((error) => new StudioCMSSDKError({ cause: error, message: error.message }))
+			),
 
 		/**
 		 * Initializes the mailer configuration.
@@ -309,7 +337,9 @@ export const SDKConfigModule = Effect.gen(function* () {
 			create<StudioCMSMailerConfig>(MailerConfigId, {
 				...data,
 				_config_version: MailerConfigVersion,
-			}),
+			}).pipe(
+				Effect.catch((error) => new StudioCMSSDKError({ cause: error, message: error.message }))
+			),
 	};
 
 	/**
@@ -321,7 +351,10 @@ export const SDKConfigModule = Effect.gen(function* () {
 		 *
 		 * @returns An effect that yields the notification settings configuration entry or undefined if not found, or a database error.
 		 */
-		get: () => get<StudioCMSNotificationSettings>(NotificationSettingsId),
+		get: () =>
+			get<StudioCMSNotificationSettings>(NotificationSettingsId).pipe(
+				Effect.catch((error) => new StudioCMSSDKError({ cause: error, message: error.message }))
+			),
 
 		/**
 		 * Updates the notification settings configuration.
@@ -333,7 +366,9 @@ export const SDKConfigModule = Effect.gen(function* () {
 			update<StudioCMSNotificationSettings>(NotificationSettingsId, {
 				...data,
 				_config_version: NotificationSettingsVersion,
-			}),
+			}).pipe(
+				Effect.catch((error) => new StudioCMSSDKError({ cause: error, message: error.message }))
+			),
 
 		/**
 		 * Initializes the notification settings configuration.
@@ -345,7 +380,9 @@ export const SDKConfigModule = Effect.gen(function* () {
 			create<StudioCMSNotificationSettings>(NotificationSettingsId, {
 				...data,
 				_config_version: NotificationSettingsVersion,
-			}),
+			}).pipe(
+				Effect.catch((error) => new StudioCMSSDKError({ cause: error, message: error.message }))
+			),
 	};
 
 	/**
@@ -357,7 +394,10 @@ export const SDKConfigModule = Effect.gen(function* () {
 		 *
 		 * @returns An effect that yields the template configuration entry or undefined if not found, or a database error.
 		 */
-		get: () => get<StudioCMSTemplateConfig>(TemplateConfigId),
+		get: () =>
+			get<StudioCMSTemplateConfig>(TemplateConfigId).pipe(
+				Effect.catch((error) => new StudioCMSSDKError({ cause: error, message: error.message }))
+			),
 
 		/**
 		 * Updates the template configuration by merging with existing data.
@@ -381,7 +421,9 @@ export const SDKConfigModule = Effect.gen(function* () {
 					...updatedData,
 					_config_version: TemplateConfigVersion,
 				});
-			}),
+			}).pipe(
+				Effect.catch((error) => new StudioCMSSDKError({ cause: error, message: error.message }))
+			),
 
 		/**
 		 * Initializes the template configuration.
@@ -393,7 +435,9 @@ export const SDKConfigModule = Effect.gen(function* () {
 			create<StudioCMSTemplateConfig>(TemplateConfigId, {
 				...data,
 				_config_version: TemplateConfigVersion,
-			}),
+			}).pipe(
+				Effect.catch((error) => new StudioCMSSDKError({ cause: error, message: error.message }))
+			),
 	};
 
 	return {
@@ -404,4 +448,12 @@ export const SDKConfigModule = Effect.gen(function* () {
 	};
 });
 
-export default SDKConfigModule;
+export class SDKConfigModule extends Context.Service<SDKConfigModule, ConfigModule>()(
+	'@withstudiocms/sdk/src/modules/config.SDKConfigModule'
+) {
+	static Make = (): Layer.Layer<
+		SDKConfigModule,
+		never,
+		DBClientLive | StorageManagerResolver | Merge | CacheService
+	> => Layer.effect(this, makeSdkConfigModule);
+}

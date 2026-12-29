@@ -1,31 +1,24 @@
-import { Effect, Schema } from '@withstudiocms/effect';
-import type { DBCallbackFailure } from '@withstudiocms/kysely/client';
+import type { DBCallbackFailure } from '@withstudiocms/kysely';
 import type { DatabaseError, QueryError, QueryParseError } from '@withstudiocms/kysely/core/errors';
-import CacheService from '../../cache.js';
-import { cacheTags } from '../../consts.js';
-import { DBClientLive, SDKDefaults } from '../../context.js';
-import SDKClearModule from '../clear/index.js';
-import SDKUpdateModule from '../update/index.js';
-import { SDKUsers } from '../util/users.js';
+import { Context, Effect, Layer, Schema } from 'effect';
+import { CacheService } from 'effectify/cache';
+import type { Merge } from 'effectify/merge';
+import { cacheTags } from '../consts';
+import { DBClientLive, SDKDefaults, type StorageManagerResolver } from '../context';
+import { KillSwitch, type StudioCMSSDKError } from '../errors';
+import type { DeletionResponse, DeletionResult, ErrorResponse } from '../types';
+import { SDKClearModule } from './clear';
+import { SDKUpdateModule } from './update';
+import { SDKUtilModule } from './util';
 
 /**
- * Response type for deletion operations.
+ * Converts an error message into an effect that represents an error response.
  */
-type DeletionResponse = Effect.Effect<
-	{
-		status: 'success' | 'error';
-		message: string;
-	},
-	never,
-	never
->;
-
-/**
- * Custom error class for ghost user deletion attempts.
- */
-class GhostUserError {
-	readonly _tag = 'GhostUserError';
-}
+const toErrorResponse = (message: string) =>
+	Effect.succeed({
+		status: 'error',
+		message,
+	} as ErrorResponse);
 
 /**
  * Handles errors that may occur during database operations.
@@ -34,118 +27,115 @@ class GhostUserError {
  * @returns An effect that represents the error handling operation.
  */
 const _handleErrors = Effect.catchTags<
-	DBCallbackFailure | DatabaseError,
+	StudioCMSSDKError | DBCallbackFailure | DatabaseError,
 	{
-		DBCallbackFailure: (cause: DBCallbackFailure) => Effect.Effect<
-			{
-				status: 'error';
-				message: string;
-			},
-			never,
-			never
-		>;
-		NotFoundError: () => Effect.Effect<
-			{
-				status: 'error';
-				message: string;
-			},
-			never,
-			never
-		>;
-		QueryError: (cause: QueryError) => Effect.Effect<
-			{
-				status: 'error';
-				message: string;
-			},
-			never,
-			never
-		>;
-		QueryParseError: (cause: QueryParseError) => Effect.Effect<
-			{
-				status: 'error';
-				message: string;
-			},
-			never,
-			never
-		>;
+		StudioCMSSDKError: (cause: StudioCMSSDKError) => Effect.Effect<ErrorResponse, never, never>;
+		DBCallbackFailure: (cause: DBCallbackFailure) => Effect.Effect<ErrorResponse, never, never>;
+		NotFoundError: () => Effect.Effect<ErrorResponse, never, never>;
+		QueryError: (cause: QueryError) => Effect.Effect<ErrorResponse, never, never>;
+		QueryParseError: (cause: QueryParseError) => Effect.Effect<ErrorResponse, never, never>;
 	}
 >({
-	DBCallbackFailure: (cause) =>
-		Effect.succeed({
-			status: 'error' as const,
-			message: cause.message,
-		}),
-	NotFoundError: () =>
-		Effect.succeed({
-			status: 'error' as const,
-			message: 'database entry not found',
-		}),
-	QueryError: (cause) =>
-		Effect.succeed({
-			status: 'error' as const,
-			message: cause.message,
-		}),
-	QueryParseError: (cause) =>
-		Effect.succeed({
-			status: 'error' as const,
-			message: cause.message,
-		}),
+	StudioCMSSDKError: (cause) => toErrorResponse(cause.message),
+	DBCallbackFailure: (cause) => toErrorResponse(cause.message),
+	NotFoundError: () => toErrorResponse('database entry not found'),
+	QueryError: (cause) => toErrorResponse(cause.message),
+	QueryParseError: (cause) => toErrorResponse(cause.message),
 });
 
 /**
- * SDKDeleteModule
+ * Delete Module Interface
  *
- * Effect generator that builds and returns the Delete API for the StudioCMS SDK.
- *
- * This module wires together low-level database delete operations, input validation
- * (via encoders), cache clearing and higher-level helpers to provide a cohesive
- * deletion surface for pages, page content, tags, categories, permissions, diff
- * tracking, folders and users.
- *
- * Remarks
- * - All low-level DB deletes are wrapped with a validation encoder (withEncoder)
- *   and execute the underlying query using executeTakeFirstOrThrow; absent rows
- *   will surface as errors which are handled by the module's error pipeline.
- * - High-level helpers compose these low-level operations into meaningful flows:
- *   - Page deletion clears diff tracking, page content and page data, then clears relevant caches.
- *   - Folder deletion triggers subsequent updates to folder list and folder tree views.
- *   - User deletion clears user references and prevents deletion of the platform
- *     "ghost" (internal) user.
- * - The module uses a shared error handler (_handleErrors) to normalize errors into
- *   DeletionResponse values where possible.
- *
- * Error handling
- * - DB-level errors (not found / constraint failures) thrown by executeTakeFirstOrThrow
- *   are propagated into the module's error-handling pipeline and converted into
- *   DeletionResponse values by _handleErrors.
- * - Ghost user protection surfaces a GhostUserError that is caught and turned into
- *   an appropriate DeletionResponse explaining that the internal user cannot be deleted.
- * - Folder update failures are specially caught and returned with an explanatory message.
- *
- * Side effects
- * - Cache/derived-data clearing routines are invoked where appropriate (e.g. page cache
- *   clearing after deleting page content).
- * - Folder deletion triggers background updates to folder list and folder tree.
- *
- * Returns
- * - An Effect that, when executed, yields an object containing the DELETE API
- *   described above. Each method itself is an Effect producing a DeletionResponse
- *   describing success or a mapped error.
- *
- * Example
- * - const deleteModule = yield* SDKDeleteModule;
- * - yield* deleteModule.page('page-id-123') // returns a DeletionResponse effect
+ * Defines the structure of the delete module and its operations.
  */
-export const SDKDeleteModule = Effect.gen(function* () {
-	const [{ withEncoder }, clear, users, update, { GhostUserDefaults }, { invalidateTags }] =
-		yield* Effect.all([
-			DBClientLive,
-			SDKClearModule,
-			SDKUsers,
-			SDKUpdateModule,
-			SDKDefaults,
-			CacheService,
-		]);
+export interface DeleteModule {
+	/**
+	 * Deletes a page by its ID.
+	 *
+	 * @param id - The ID of the page to delete.
+	 * @returns An effect that resolves to a success or error message.
+	 */
+	page: (id: string) => Effect.Effect<DeletionResult, never, never>;
+	/**
+	 * Deletes page content by its ID.
+	 *
+	 * @param id - The ID of the page content to delete.
+	 * @returns An effect that resolves to a success or error message.
+	 */
+	pageContent: (id: string) => Effect.Effect<DeletionResult, never, never>;
+	/**
+	 * Deletes page content for a specific language by its ID and language.
+	 *
+	 * @param id - The ID of the page content to delete.
+	 * @param lang - The language of the page content to delete.
+	 * @returns An effect that resolves to a success or error message.
+	 */
+	pageContentLang: (id: string, lang: string) => Effect.Effect<DeletionResult, never, never>;
+	/**
+	 * Deletes a tag by its ID.
+	 *
+	 * @param id - The ID of the tag to delete.
+	 * @returns An effect that resolves to a success or error message.
+	 */
+	tags: (id: number) => Effect.Effect<DeletionResult, never, never>;
+	/**
+	 * Deletes a category by its ID.
+	 *
+	 * @param id - The ID of the category to delete.
+	 * @returns An effect that resolves to a success or error message.
+	 */
+	categories: (id: number) => Effect.Effect<DeletionResult, never, never>;
+	/**
+	 * Deletes permissions for a specific user by their ID.
+	 *
+	 * @param userId - The ID of the user whose permissions to delete.
+	 * @returns An effect that resolves to a success or error message.
+	 */
+	permissions: (userId: string) => Effect.Effect<DeletionResult, never, never>;
+	/**
+	 * Deletes diff tracking entry by diff ID.
+	 *
+	 * @param id - The ID of the diff tracking entry to be deleted.
+	 * @returns An effect that represents the deletion operation.
+	 */
+	diffTracking: (id: string) => Effect.Effect<DeletionResult, never, never>;
+	/**
+	 * Deletes a folder by its ID.
+	 *
+	 * @param folderId - The ID of the folder to delete.
+	 * @returns An effect that resolves to a success or error message.
+	 */
+	folder: (folderId: string) => Effect.Effect<DeletionResult, never, never>;
+	/**
+	 * Deletes a user by their ID.
+	 *
+	 * @param userId - The ID of the user to delete.
+	 * @returns An effect that resolves to a success or error message.
+	 */
+	user: (userId: string) => Effect.Effect<DeletionResult, never, never>;
+}
+
+/**
+ * SDK Delete Module Implementation
+ *
+ * Provides the actual implementation for the delete module operations.
+ */
+const makeSdkDeleteModule = Effect.gen(function* () {
+	const [
+		{ withEncoder },
+		clear,
+		{ Users: users },
+		update,
+		{ GhostUserDefaults },
+		{ invalidateTags },
+	] = yield* Effect.all([
+		DBClientLive,
+		SDKClearModule,
+		SDKUtilModule,
+		SDKUpdateModule,
+		SDKDefaults,
+		CacheService,
+	]);
 
 	// ===========================================
 	// DB Operations
@@ -462,12 +452,6 @@ export const SDKDeleteModule = Effect.gen(function* () {
 					status: 'success' as const,
 					message: `Folder with ID ${folderId} has been deleted successfully`,
 				})),
-				Effect.catchTag('FolderTreeError', (cause) =>
-					Effect.succeed({
-						status: 'error' as const,
-						message: `Failed to update folder tree after deleting folder with ID ${folderId}: ${cause.message}`,
-					})
-				),
 				_handleErrors
 			)
 	);
@@ -478,8 +462,8 @@ export const SDKDeleteModule = Effect.gen(function* () {
 	 * @param userId - The ID of the user to check.
 	 * @returns An effect that fails with GhostUserError if the user ID is the Ghost user ID, otherwise succeeds with false.
 	 */
-	const _isNotGhostUser = (userId: string): Effect.Effect<boolean, GhostUserError, never> =>
-		userId !== GhostUserDefaults.id ? Effect.fail(new GhostUserError()) : Effect.succeed(false);
+	const _isNotGhostUser = (userId: string): Effect.Effect<boolean, KillSwitch, never> =>
+		userId !== GhostUserDefaults.id ? Effect.fail(new KillSwitch()) : Effect.succeed(false);
 
 	/**
 	 * Deletes a user by their ID.
@@ -496,7 +480,7 @@ export const SDKDeleteModule = Effect.gen(function* () {
 					status: 'success' as const,
 					message: `User with ID ${userId} has been deleted successfully`,
 				})),
-				Effect.catchTag('GhostUserError', () =>
+				Effect.catchTag('KillSwitch', () =>
 					Effect.succeed({
 						status: 'error' as const,
 						message: `User with ID ${userId} is an internal user and cannot be deleted.`,
@@ -514,81 +498,39 @@ export const SDKDeleteModule = Effect.gen(function* () {
 	 * Delete Module
 	 */
 	const DELETE = {
-		/**
-		 * Deletes a page by its ID.
-		 *
-		 * @param id - The ID of the page to delete.
-		 * @returns An effect that resolves to a success or error message.
-		 */
 		page: _deletePageById,
-
-		/**
-		 * Deletes page content by its ID.
-		 *
-		 * @param id - The ID of the page content to delete.
-		 * @returns An effect that resolves to a success or error message.
-		 */
 		pageContent: _deletePageContent,
-
-		/**
-		 * Deletes page content for a specific language by its ID and language.
-		 *
-		 * @param id - The ID of the page content to delete.
-		 * @param lang - The language of the page content to delete.
-		 * @returns An effect that resolves to a success or error message.
-		 */
 		pageContentLang: _deletePageContentLang,
-
-		/**
-		 * Deletes a tag by its ID.
-		 *
-		 * @param id - The ID of the tag to delete.
-		 * @returns An effect that resolves to a success or error message.
-		 */
 		tags: _deletePageTag,
-
-		/**
-		 * Deletes a category by its ID.
-		 *
-		 * @param id - The ID of the category to delete.
-		 * @returns An effect that resolves to a success or error message.
-		 */
 		categories: _deletePageCategory,
-
-		/**
-		 * Deletes permissions for a specific user by their ID.
-		 *
-		 * @param userId - The ID of the user whose permissions to delete.
-		 * @returns An effect that resolves to a success or error message.
-		 */
 		permissions: _deletePermission,
-
-		/**
-		 * Deletes diff tracking entry by diff ID.
-		 *
-		 * @param id - The ID of the diff tracking entry to be deleted.
-		 * @returns An effect that represents the deletion operation.
-		 */
 		diffTracking: _deleteDiffTracking,
-
-		/**
-		 * Deletes a folder by its ID.
-		 *
-		 * @param folderId - The ID of the folder to delete.
-		 * @returns An effect that resolves to a success or error message.
-		 */
 		folder: _deleteFolder,
-
-		/**
-		 * Deletes a user by their ID.
-		 *
-		 * @param userId - The ID of the user to delete.
-		 * @returns An effect that resolves to a success or error message.
-		 */
 		user: _deleteUser,
 	};
 
 	return DELETE;
 });
 
-export default SDKDeleteModule;
+/**
+ * SDK Delete Module Class
+ *
+ * Provides a service class for the delete module, allowing it to be integrated with the SDK's dependency injection system.
+ */
+export class SDKDeleteModule extends Context.Service<SDKDeleteModule, DeleteModule>()(
+	'SDKDeleteModule'
+) {
+	/**
+	 * Creates an instance of the SDKDeleteModule with the provided dependencies.
+	 *
+	 * @param deps - The layer containing the necessary dependencies for the delete module.
+	 * @returns A layer that provides the SDKDeleteModule.
+	 */
+	static Make = (
+		deps: Layer.Layer<
+			SDKClearModule | SDKUtilModule | SDKUpdateModule,
+			StudioCMSSDKError,
+			CacheService | SDKDefaults | DBClientLive | StorageManagerResolver | Merge
+		>
+	) => Layer.effect(this, makeSdkDeleteModule).pipe(Layer.provide(deps));
+}
