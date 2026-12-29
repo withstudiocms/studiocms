@@ -11,6 +11,11 @@ Breaking Changes
 - Removed `studiocms/effect` export
 - Config files may no longer use `.cjs` or `.cts` extensions
 - Removed legacy `studiocms/runtime` export
+- `studiocms:sdk/types` removed, use direct types from `@withstudiocms/sdk`
+- `studiocms:client/apiClients` removed, use `studiocms/client/apiClients` instead.
+- `studiocms/sdk/*` exports removed. Now utilize the `studiocms:runtime` and `@withstudiocms/sdk` modules instead.
+- `studiocms:sdk` now exports a reworked SDK, please use the example below to migrate away from this module to take advantage of the new runtime module.
+- `studiocms:auth/lib` simplified, all AuthKit utilities (Session, User, etc) are now available directly as `import { AuthKit } from '@withstudiocms/auth-kit'` and can be ran via the `runtime.runPromise` helper as described below.
 - Refactored how SDK calls work:
 
 Previously:

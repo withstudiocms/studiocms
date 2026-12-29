@@ -214,7 +214,8 @@
 		"./frontend/validImages": {
 			"types": "./frontend/validImages/index.d.ts",
 			"default": "./frontend/validImages/index.js"
-		}
+		},
+		"./client/apiClients": "./frontend/scripts/apiClient.ts"
 	},
 	"type": "module",
 	"dependencies": {
