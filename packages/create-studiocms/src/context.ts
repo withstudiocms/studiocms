@@ -1,8 +1,8 @@
 import os from 'node:os';
 import { detectPackageManager } from '@withstudiocms/cli-kit/context';
 import { getName, random } from '@withstudiocms/cli-kit/messages';
-import type { Task } from '@withstudiocms/effect/clack';
-import { Data, Effect } from '@withstudiocms/effect/effect';
+import { Data, Effect } from 'effect';
+import type { Task } from 'effectify/clack';
 import packageJson from 'package-json';
 import { templateRegistry } from './templates.config.ts';
 import type { TemplateRegistry } from './types.ts';

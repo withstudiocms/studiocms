@@ -3,8 +3,8 @@ import path from 'node:path';
 import { styleText } from 'node:util';
 import { StudioCMSColorwayError, StudioCMSColorwayInfo } from '@withstudiocms/cli-kit/colors';
 import { shell } from '@withstudiocms/cli-kit/utils';
-import { confirm, log } from '@withstudiocms/effect/clack';
 import { Effect } from 'effect';
+import { confirm, log } from 'effectify/clack';
 import { CLIError, type Context, type EffectStepFn } from '../context.ts';
 
 /**
@@ -47,7 +47,7 @@ export const dependencies: EffectStepFn = Effect.fn('dependencies')(
 							yield* install({ packageManager: ctx.packageManager, cwd: ctx.cwd });
 							message('Dependencies installed');
 						}).pipe(
-							Effect.catchAll(
+							Effect.catch(
 								Effect.fn(function* (err) {
 									yield* log.error(
 										`Error: ${err instanceof Error ? err.message : 'Unable to install dependencies'}`
