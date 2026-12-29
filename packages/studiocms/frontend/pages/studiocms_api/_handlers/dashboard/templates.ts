@@ -1,74 +1,76 @@
-import { SDKCore } from 'studiocms:sdk';
-import templateEngine from 'studiocms:template-engine';
-import routeConfig from 'virtual:studiocms/route-config';
-import { HttpApiBuilder } from '@effect/platform';
+import { SDKCoreLayer } from 'studiocms:runtime';
+import templateEngine, {
+	type TemplateEngineService,
+	type TemplateKeys,
+} from 'studiocms:template-engine';
 import { StudioCMSDashboardApiSpec } from '@withstudiocms/api-spec';
-import { CurrentUser } from '@withstudiocms/api-spec/astro-context';
 import { DashboardAPIError } from '@withstudiocms/api-spec/dashboard';
+import { StudioCMSSDK } from '@withstudiocms/sdk';
 import { Effect } from 'effect';
-import { sharedDBErrors } from './_shared.js';
+import { HttpApiBuilder } from 'effect/http-api';
+import {
+	isAuthorized,
+	isDashboardApiEnabled,
+	isDashboardInDemoMode,
+	sdkCatchErrors,
+} from './_shared';
 
 /**
- * Check if the Dashboard API is enabled in the route configuration.
+ * Parses the updates for the email templates.
  */
-const dashboardAPIEnabled = routeConfig.dashboardAPIEnabled;
+const parseUpdates =
+	(payload: { readonly [x: string]: string }) =>
+	(
+		engine: TemplateEngineService
+	): Effect.Effect<Partial<Record<TemplateKeys, string>>, DashboardAPIError, never> => {
+		const keys = engine.availableTemplates;
+		type Keys = (typeof keys)[number];
+		const updates: Partial<Record<Keys, string>> = {};
+		for (const key of keys) {
+			if (key in payload) {
+				updates[key] = payload[key];
+			}
+		}
+
+		if (Object.keys(updates).length === 0) {
+			return Effect.fail(
+				new DashboardAPIError({ error: 'No valid templates provided for update.' })
+			);
+		}
+
+		return Effect.succeed(updates);
+	};
 
 /**
- * Templates Handlers for the Dashboard API
+ * Handlers for template-related API endpoints.
  */
-export const TemplatesHandlers = HttpApiBuilder.group(
+export const templatesHandlers = HttpApiBuilder.group(
 	StudioCMSDashboardApiSpec,
 	'templates',
 	(handlers) =>
-		handlers.handle(
-			'updateEmailTemplates',
-			Effect.fn(
-				function* ({ payload }) {
-					if (!dashboardAPIEnabled) {
-						return yield* new DashboardAPIError({
-							error: 'Dashboard API is disabled',
-						});
-					}
-
-					const [sdk, engine, userData] = yield* Effect.all([SDKCore, templateEngine, CurrentUser]);
-
-					if (!userData.isLoggedIn || !userData.userPermissionLevel.isAdmin) {
-						return yield* new DashboardAPIError({ error: 'Unauthorized' });
-					}
-
-					const keys = engine.availableTemplates;
-					type Keys = (typeof keys)[number];
-					const updates: Partial<Record<Keys, string>> = {};
-					for (const key of keys) {
-						if (key in payload) {
-							updates[key] = payload[key];
-						}
-					}
-
-					if (Object.keys(updates).length === 0) {
-						return yield* new DashboardAPIError({
-							error: 'No valid templates provided for update.',
-						});
-					}
-
-					const updatedConfig = yield* sdk.CONFIG.templateConfig.update(updates);
-
-					if (!updatedConfig) {
-						return yield* new DashboardAPIError({ error: 'Failed to update templates.' });
-					}
-
-					return {
-						message: 'Templates updated successfully',
-					};
-				},
+		handlers.handle('updateEmailTemplates', ({ payload }) =>
+			Effect.all([
+				StudioCMSSDK,
+				isAuthorized('isAdmin'),
+				isDashboardApiEnabled,
+				isDashboardInDemoMode,
+			]).pipe(
+				Effect.flatMap(([{ CONFIG }]) =>
+					templateEngine.pipe(
+						Effect.flatMap(parseUpdates(payload)),
+						Effect.flatMap(CONFIG.templateConfig.update),
+						Effect.andThen(
+							Effect.succeed({
+								message: 'Templates updated successfully',
+							})
+						)
+					)
+				),
+				Effect.provide(SDKCoreLayer),
 				Effect.catchTags({
-					...sharedDBErrors,
-					TemplateEngineError: (cause) =>
-						new DashboardAPIError({ error: cause.message || 'Template Engine Error' }),
-					DeepmergeError: (cause) =>
-						new DashboardAPIError({
-							error: cause.message || 'Failed to merge template config updates',
-						}),
+					...sdkCatchErrors,
+					TemplateEngineError: () =>
+						new DashboardAPIError({ error: 'Template engine error occurred.' }),
 				})
 			)
 		)

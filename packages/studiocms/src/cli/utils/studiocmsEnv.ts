@@ -1,17 +1,32 @@
+/**
+ * Generic OAuth provider configuration.
+ */
 export interface GenericOAuth {
 	clientId: string;
 	clientSecret: string;
 	redirectUri: string;
 }
 
+/**
+ * Auth0 OAuth provider configuration.
+ */
 export interface Auth0OAuth extends GenericOAuth {
 	domain: string;
 }
 
+/**
+ * Supported generic OAuth providers.
+ */
 export type GenericOAuthProviders = 'github' | 'discord' | 'google';
 
+/**
+ * Supported OAuth providers.
+ */
 export type OAuthProvider = GenericOAuthProviders | 'auth0';
 
+/**
+ * Configuration for the libSQL database dialect.
+ */
 export type LibSQLDbDialectConfig = {
 	dialect: 'libsql';
 	url: string;
@@ -20,6 +35,9 @@ export type LibSQLDbDialectConfig = {
 	syncUrl?: string;
 };
 
+/**
+ * MySQL database dialect configuration.
+ */
 export type MySQLDbDialectConfig = {
 	dialect: 'mysql';
 	database: string;
@@ -29,6 +47,9 @@ export type MySQLDbDialectConfig = {
 	port: number;
 };
 
+/**
+ * PostgreSQL database dialect configuration.
+ */
 export type PostgresDbDialectConfig = {
 	dialect: 'postgres';
 	database: string;
@@ -38,23 +59,35 @@ export type PostgresDbDialectConfig = {
 	port: number;
 };
 
+/**
+ * Union type for all supported database dialect configurations.
+ */
 export type DbDialectConfig =
 	| LibSQLDbDialectConfig
 	| MySQLDbDialectConfig
 	| PostgresDbDialectConfig;
 
+/**
+ * Base environment builder options for StudioCMS.
+ */
 export type EnvBuilderOptionsBase = {
 	dbConfig?: DbDialectConfig;
 	encryptionKey?: string;
 	oAuthOptions?: OAuthProvider[];
 };
 
+/**
+ * Environment builder options for StudioCMS.
+ */
 export type EnvBuilderOptions = EnvBuilderOptionsBase & {
 	[K in OAuthProvider as K extends 'auth0' ? 'auth0OAuth' : `${K}OAuth`]?: K extends 'auth0'
 		? Auth0OAuth
 		: GenericOAuth;
 };
 
+/**
+ * Example environment file content for StudioCMS.
+ */
 export const ExampleEnv: string = `# StudioCMS Environment Variables (Example)
 
 # Database configuration (choose one)

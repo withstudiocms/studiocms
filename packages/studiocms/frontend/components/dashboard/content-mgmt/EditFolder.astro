@@ -1,8 +1,8 @@
 ---
 import { type UiLanguageKeys, useTranslations } from 'studiocms:i18n';
-import type { FolderListItem, tsPageFolderSelect } from 'studiocms:sdk/types';
 import { Input } from 'studiocms:ui/components/input';
 import { Select } from 'studiocms:ui/components/select';
+import type { FolderListItem, tsPageFolderSelect } from '@withstudiocms/sdk/types';
 
 interface Props {
 	lang: UiLanguageKeys;
@@ -51,25 +51,28 @@ const filteredParentFolderOptions = [
         baseTranslation,
         updateElmLabel,
         updateSelectElmLabel,
+        registry,
     } from "studiocms:i18n/client";
+    import { AsyncResult } from "effect/reactivity";
 
     const currentPage = "@studiocms/dashboard:content-folder";
 
     const i18n = $i18n(currentPage, baseTranslation[currentPage]);
 
-    i18n.subscribe((comp) => {
-        updateElmLabel("folder-name", comp["input-folder-name"]);
-        updateSelectElmLabel("parent-folder", comp["input-folder-parent"]);
+    registry.subscribe(i18n, (comp) => {
+        if (!AsyncResult.isSuccess(comp)) {
+            return;
+        }
+        const compValue = comp.value;
+        updateElmLabel("folder-name", compValue["input-folder-name"]);
+        updateSelectElmLabel("parent-folder", compValue["input-folder-parent"]);
     });
 </script>
 
 <script>
     import { toast } from "studiocms:ui/components/toaster/client";
-    import {
-        dashboardClient,
-        dashboardSharedCatchTags,
-    } from "studiocms:client/apiClients";
-    import * as Effect from "effect/Effect";
+    import { dashboardClient } from "../../../scripts/apiClient";
+    import { Effect } from "effect";
 
     const form = document.getElementById("edit-folder-form") as HTMLFormElement;
 
@@ -106,7 +109,7 @@ const filteredParentFolderOptions = [
                     payload: data,
                 }),
             ),
-            Effect.catchTags(dashboardSharedCatchTags),
+            Effect.catch((err) => Effect.succeed({ ok: false, error: err.message })),
             Effect.runPromise,
         );
 

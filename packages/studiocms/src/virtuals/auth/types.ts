@@ -3,7 +3,7 @@ import type {
 	tsPermissionsSelect,
 	tsSessionTable,
 	tsUsersSelect,
-} from 'studiocms:sdk/types';
+} from '@withstudiocms/sdk/types';
 
 /**
  * Represents a table of OAuth accounts.

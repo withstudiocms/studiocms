@@ -1,10 +1,9 @@
-/// <reference types="./virtual.d.ts" preserve="true" />
+/// <reference types="../virtual.d.ts" preserve="true" />
 
+import type { CombinedPageData } from '@withstudiocms/sdk/types';
 import type { APIContext } from 'astro';
-import type { CombinedPageData } from './virtuals/sdk/types.js';
 
 /* v8 ignore start */
-// These are re-exported from ./schemas/index.ts
 export {
 	type AvailableDashboardPages,
 	type DashboardPage,

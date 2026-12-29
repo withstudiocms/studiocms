@@ -1,45 +1,44 @@
-import { HttpApiBuilder } from '@effect/platform';
 import { StudioCMSDashboardApiSpec } from '@withstudiocms/api-spec';
 import { Layer } from 'effect';
-import { AstroLocalsAuthLive } from '../../_middleware/astroLocals.js';
-import { ApiTokensHandler } from './apiTokens.js';
-import { ConfigHandlers } from './config.js';
-import { ContentHandlers } from './content.js';
-import { CreateHandlers } from './create.js';
-import { EmailNotificationHandlers } from './emailNotifications.js';
-import { MailerHandlers } from './mailer.js';
-import { PluginHandlers } from './plugins.js';
-import { ProfileHandlers } from './profile.js';
-import { ResetPasswordHandlers } from './resetPassword.js';
-import { SearchHandlers } from './search.js';
-import { TaxonomyHandlers } from './taxonomy.js';
-import { TemplatesHandlers } from './templates.js';
-import { UsersHandlers } from './users.js';
-import { VerifyEndpointsHandlers } from './verifyEndpoints.js';
+import { HttpApiBuilder } from 'effect/http-api';
+import { apiTokensHandlers } from './api-tokens';
+import { configHandlers } from './config';
+import { contentHandlers } from './content';
+import { createHandlers } from './create';
+import { emailNotificationHandlers } from './email-notifications';
+import { mailerHandlers } from './mailer';
+import { pluginsHandlers } from './plugins';
+import { profileHandlers } from './profile';
+import { resetPasswordHandlers } from './reset-password';
+import { searchHandlers } from './search';
+import { taxonomyHandlers } from './taxonomy';
+import { templatesHandlers } from './templates';
+import { usersHandlers } from './users';
+import { verifyEndpointHandlers } from './verify-endpoints';
 
 /**
- * Combined Dashboard API Handlers.
+ * Dependencies for the dashboard handlers.
  */
-export const DashboardAPIHandlers = Layer.mergeAll(
-	ApiTokensHandler,
-	ConfigHandlers,
-	ContentHandlers,
-	CreateHandlers,
-	EmailNotificationHandlers,
-	MailerHandlers,
-	PluginHandlers,
-	ProfileHandlers,
-	ResetPasswordHandlers,
-	SearchHandlers,
-	TaxonomyHandlers,
-	TemplatesHandlers,
-	UsersHandlers,
-	VerifyEndpointsHandlers
-).pipe(Layer.provide(AstroLocalsAuthLive));
+const dashboardHandlersDeps = Layer.mergeAll(
+	apiTokensHandlers,
+	configHandlers,
+	contentHandlers,
+	createHandlers,
+	emailNotificationHandlers,
+	mailerHandlers,
+	pluginsHandlers,
+	profileHandlers,
+	resetPasswordHandlers,
+	searchHandlers,
+	taxonomyHandlers,
+	templatesHandlers,
+	usersHandlers,
+	verifyEndpointHandlers
+);
 
 /**
- * Live implementation of the Dashboard API Handlers.
+ * Dashboard API handlers.
  */
-export const DashboardAPILive = HttpApiBuilder.api(StudioCMSDashboardApiSpec).pipe(
-	Layer.provide(DashboardAPIHandlers)
+export const dashboardHandlers = HttpApiBuilder.layer(StudioCMSDashboardApiSpec).pipe(
+	Layer.provide(dashboardHandlersDeps)
 );

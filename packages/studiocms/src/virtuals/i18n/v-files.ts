@@ -13,10 +13,15 @@
  * `packages/studiocms/src/virtuals/i18n/translations/` on https://github.com/withstudiocms/studiocms
  */
 
-import baseServerTranslations from 'studiocms/translations/en';
 import type { LanguageFlagIdentifier, ServerUiTranslations } from './config.js';
 import { translationFlagKeyOverrides } from './overrides.js';
-import { buildAvailableTranslations, importTranslation, type TranslationRecord } from './utils.js';
+import de from './translations/de.js';
+import en from './translations/en.js';
+import es from './translations/es.js';
+import fr from './translations/fr.js';
+import no from './translations/no.js';
+import zh from './translations/zh.js';
+import { buildAvailableTranslations, type TranslationRecord } from './utils.js';
 
 /**
  * Represents a translation record for StudioCMS.
@@ -24,21 +29,21 @@ import { buildAvailableTranslations, importTranslation, type TranslationRecord }
  * @property displayName - The human-readable name for the translation.
  * @property translations - The translation data in the form of a ComponentsJSON object.
  */
-export type StudioCMSTranslationRecord = typeof baseServerTranslations;
+export type StudioCMSTranslationRecord = typeof en;
 
 /**
  * A record mapping translation file keys (e.g., 'en', 'fr') to their corresponding translation data.
  */
 export const translationFiles: TranslationRecord = {
 	// Base translations
-	en: baseServerTranslations,
+	en,
 
 	// Additional translations can be added here
-	de: await importTranslation('studiocms/translations/de'),
-	es: await importTranslation('studiocms/translations/es'),
-	fr: await importTranslation('studiocms/translations/fr'),
-	no: await importTranslation('studiocms/translations/no'),
-	zh: await importTranslation('studiocms/translations/zh'),
+	de,
+	es,
+	fr,
+	no,
+	zh,
 };
 
 /**

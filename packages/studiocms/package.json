@@ -43,31 +43,28 @@
 	},
 	"sideEffects": false,
 	"files": [
+		"src",
 		"dist",
 		"frontend",
 		"LICENSE",
 		"CHANGELOG.md",
 		"README.md",
-		"studiocms-cli.mjs",
 		"astroenv.d.ts",
-		"ui.d.ts"
+		"ui.d.ts",
+		"virtual.d.ts"
 	],
 	"scripts": {
-		"build": "buildkit build 'src/**/*.{ts,astro,css,json,png,webp,woff2,stub.js,d.ts}' --tsconfig=tsconfig.build.json",
-		"dev": "buildkit dev 'src/**/*.{ts,astro,css,json,png,webp,woff2,stub.js,d.ts}'",
+		"build": "tsdown --config tsdown.config.ts --clean",
+		"dev": "tsdown --config tsdown.config.ts --no-clean",
 		"typecheck": "tspc -p tsconfig.tspc.json",
 		"effect-check": "pnpm effect-language-service diagnostics --project tsconfig.tspc.json",
 		"ci:effect-check": "pnpm effect-check --format github-actions",
 		"test": "vitest"
 	},
 	"bin": {
-		"studiocms": "./studiocms-cli.mjs"
+		"studiocms": "./dist/cli/index.js"
 	},
 	"imports": {
-		"#client/*": {
-			"types": "./dist/client/*.d.ts",
-			"default": "./dist/client/*.js"
-		},
 		"#consts": {
 			"types": "./dist/consts.d.ts",
 			"default": "./dist/consts.js"
@@ -91,10 +88,6 @@
 		"#errors": {
 			"types": "./dist/errors.d.ts",
 			"default": "./dist/errors.js"
-		},
-		"#runtime": {
-			"types": "./dist/runtime/index.d.ts",
-			"default": "./dist/runtime/index.js"
 		},
 		"#utils/*": {
 			"types": "./dist/utils/*.d.ts",
@@ -132,16 +125,20 @@
 			"types": "./dist/storage-api.d.ts",
 			"default": "./dist/storage-api.js"
 		},
-		"#frontend/*": "./frontend/*"
+		"#i18n/config": {
+			"types": "./dist/virtuals/i18n/config.d.ts",
+			"default": "./dist/virtuals/i18n/config.js"
+		},
+		"#renderFn": {
+			"types": "./dist/virtuals/components/renderFn.d.ts",
+			"default": "./dist/virtuals/components/renderFn.js"
+		},
+		"#frontend/components/*": "./frontend/components/*"
 	},
 	"exports": {
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
-		},
-		"./client/*": {
-			"types": "./dist/client/*.d.ts",
-			"default": "./dist/client/*.js"
 		},
 		"./config": {
 			"types": "./dist/config.d.ts",
@@ -167,21 +164,9 @@
 			"types": "./dist/plugins.d.ts",
 			"default": "./dist/plugins.js"
 		},
-		"./sdk/base": {
-			"types": "./dist/virtuals/sdk/index.d.ts",
-			"default": "./dist/virtuals/sdk/index.js"
-		},
-		"./sdk/types": {
-			"types": "./dist/virtuals/sdk/types.d.ts",
-			"default": "./dist/virtuals/sdk/types.js"
-		},
 		"./schemas": {
 			"types": "./dist/schemas/index.d.ts",
 			"default": "./dist/schemas/index.js"
-		},
-		"./runtime": {
-			"types": "./dist/runtime/index.d.ts",
-			"default": "./dist/runtime/index.js"
 		},
 		"./lib/auth/*": {
 			"types": "./dist/virtuals/auth/*.d.ts",
@@ -199,15 +184,7 @@
 			"types": "./dist/types.d.ts",
 			"default": "./dist/types.js"
 		},
-		"./v/types": "./dist/virtual.d.ts",
-		"./effect": {
-			"types": "./dist/effect.d.ts",
-			"default": "./dist/effect.js"
-		},
-		"./sdk/*": {
-			"types": "./dist/virtuals/sdk/*.d.ts",
-			"default": "./dist/virtuals/sdk/*.js"
-		},
+		"./v/types": "./virtual.d.ts",
 		"./oAuthUtils": {
 			"types": "./dist/oAuthUtils.d.ts",
 			"default": "./dist/oAuthUtils.js"
@@ -224,7 +201,7 @@
 			"types": "./dist/storage-api.d.ts",
 			"default": "./dist/storage-api.js"
 		},
-		"./Renderer": "./dist/virtuals/components/Renderer.astro",
+		"./Renderer": "./frontend/components/Renderer.astro",
 		"./frontend/*": "./frontend/*",
 		"./components/*": "./frontend/components/*",
 		"./layouts/*": "./frontend/layouts/*",
@@ -233,6 +210,10 @@
 		"./translations/*": {
 			"types": "./dist/virtuals/i18n/translations/*.d.ts",
 			"default": "./dist/virtuals/i18n/translations/*.js"
+		},
+		"./frontend/validImages": {
+			"types": "./frontend/validImages/index.d.ts",
+			"default": "./frontend/validImages/index.js"
 		}
 	},
 	"type": "module",
@@ -240,8 +221,6 @@
 		"@iconify-json/flat-color-icons": "^1.2.3",
 		"@iconify-json/simple-icons": "^1.2.104",
 		"@iconify-json/circle-flags": "^1.2.14",
-		"@nanostores/i18n": "^1.3.4",
-		"@nanostores/persistent": "^1.3.5",
 		"@outerbase/sdk-transform": "^1.0.8",
 		"@studiocms/ui": "catalog:studiocms",
 		"@withstudiocms/api-spec": "workspace:^",
@@ -250,7 +229,6 @@
 		"@withstudiocms/cli-kit": "workspace:^",
 		"@withstudiocms/component-registry": "workspace:^",
 		"@withstudiocms/config-utils": "workspace:^",
-		"@withstudiocms/effect": "workspace:^",
 		"@withstudiocms/template-lang": "workspace:^",
 		"@withstudiocms/kysely": "workspace:^",
 		"@withstudiocms/sdk": "workspace:^",
@@ -261,30 +239,30 @@
 		"dotenv": "catalog:",
 		"effectify": "workspace:^",
 		"fuse.js": "^7.5.0",
-		"jose": "^6.2.18",
 		"magicast": "^0.5.5",
 		"mdast-util-to-markdown": "^2.2.4",
 		"mrmime": "^2.0.1",
-		"nanostores": "^1.5.5",
 		"package-manager-detector": "catalog:",
 		"semver": "catalog:",
 		"three": "0.170.0",
-		"tinyglobby": "catalog:",
 		"ultrahtml": "catalog:",
 		"web-vitals": "^6.2.3",
 		"satteri": "catalog:"
 	},
 	"devDependencies": {
+		"@effect/platform-node": "catalog:effect",
+		"@libsql/client": "catalog:kysely",
 		"@types/mdast": "^4.0.4",
 		"@types/node": "catalog:",
 		"@types/semver": "catalog:",
 		"@types/three": "0.169.0",
 		"@types/pg": "catalog:kysely",
+		"astro": "catalog:studiocms-peerlock",
+		"effect": "catalog:effect",
 		"typescript": "catalog:",
 		"vite": "catalog:studiocms-peerlock"
 	},
 	"peerDependencies": {
-		"@effect/platform": "catalog:effect",
 		"@effect/platform-node": "catalog:effect",
 		"@libsql/client": "catalog:kysely",
 		"astro": "catalog:studiocms-peerlock",
@@ -293,9 +271,6 @@
 		"mysql2": "catalog:kysely"
 	},
 	"peerDependenciesMeta": {
-		"@effect/platform": {
-			"optional": false
-		},
 		"@effect/platform-node": {
 			"optional": false
 		},

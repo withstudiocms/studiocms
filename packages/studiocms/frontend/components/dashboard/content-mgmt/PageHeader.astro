@@ -1,12 +1,14 @@
 ---
 import { type UiLanguageKeys, useTranslations } from 'studiocms:i18n';
-import { runSDK, SDKCoreJs } from 'studiocms:sdk';
+import { runtime } from 'studiocms:runtime';
 import { Button } from 'studiocms:ui/components/button';
 import { Center } from 'studiocms:ui/components/center';
 import { Group } from 'studiocms:ui/components/group';
 import { Icon } from 'studiocms:ui/components/icon';
 import { Input } from 'studiocms:ui/components/input';
 import { Modal } from 'studiocms:ui/components/modal';
+import { StudioCMSSDK } from '@withstudiocms/sdk';
+import { Effect } from 'effect';
 
 interface Props {
 	lang: UiLanguageKeys;
@@ -37,7 +39,9 @@ async function getParams() {
 
 	if (folderId) {
 		searched = true;
-		const res = await runSDK(SDKCoreJs.GET.folderList());
+		const res = await runtime.runPromise(
+			StudioCMSSDK.pipe(Effect.flatMap(({ GET }) => GET.folderList()))
+		);
 
 		const folder = res.find((folder) => folder.id === folderId);
 
@@ -54,7 +58,9 @@ async function getParams() {
 	if (editId) {
 		searched = true;
 		exists = false;
-		const res = await runSDK(SDKCoreJs.GET.page.byId(editId));
+		const res = await runtime.runPromise(
+			StudioCMSSDK.pipe(Effect.flatMap(({ GET }) => GET.page.byId(editId)))
+		);
 
 		if (!res) {
 			return;
@@ -266,8 +272,8 @@ const currentMode = getCurrentMode();
 <script>
     import { ModalHelper } from 'studiocms:ui/components/modal/client';
     import { toast } from "studiocms:ui/components/toaster/client";
-    import { dashboardClient, dashboardSharedCatchTags } from "studiocms:client/apiClients";
-    import * as Effect from "effect/Effect";
+    import { dashboardClient } from "../../../scripts/apiClient";
+    import { Effect } from "effect";
 
     const mode = (document.getElementById('current-mode-selector') as HTMLDivElement).dataset.mode;
 
@@ -314,7 +320,7 @@ const currentMode = getCurrentMode();
                   slug
                 }
               })),
-              Effect.catchTags(dashboardSharedCatchTags),
+              Effect.catch((err) => Effect.succeed({ ok: false, error: err.message })),
               Effect.runPromise
             );
 
@@ -387,7 +393,7 @@ const currentMode = getCurrentMode();
               Effect.flatMap((client) => client.content.deleteFolder({
                 payload: data,
               })),
-              Effect.catchTags(dashboardSharedCatchTags),
+              Effect.catch((err) => Effect.succeed({ ok: false, error: err.message })),
               Effect.runPromise
             );
 

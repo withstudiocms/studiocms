@@ -1,3 +1,5 @@
+declare module 'studiocms:ui/prose' {}
+
 declare module 'studiocms:ui/icons' {
 	export type Collections = {
 		heroicons: import('@studiocms/ui/types').IconifyJSON;

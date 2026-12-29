@@ -1,6 +1,7 @@
 import { Database, DateFromString, encodeDatabase, Table } from '@withstudiocms/kysely/core/schema';
-import type { TableDefinition } from '#db/plugins';
-import { Schema } from '../../effect.js';
+import type { TableDefinition } from '@withstudiocms/kysely/plugin';
+import { Schema } from 'effect';
+import { MetricTypeSchema, RatingSchema } from './schemas';
 
 /**
  * StudioCMS Metric Table Definition
@@ -9,9 +10,9 @@ export const StudioCMSMetricTable = Table({
 	id: Schema.String,
 	pathname: Schema.String,
 	route: Schema.String,
-	name: Schema.Literal('CLS', 'INP', 'LCP', 'FCP', 'TTFB'),
+	name: MetricTypeSchema,
 	value: Schema.Number,
-	rating: Schema.Literal('good', 'needs-improvement', 'poor'),
+	rating: RatingSchema,
 	timestamp: DateFromString,
 });
 

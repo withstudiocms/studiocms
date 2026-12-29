@@ -1,6 +1,6 @@
 ---
 import { useTranslations } from 'studiocms:i18n';
-import { setDataContext } from '@withstudiocms/effect/astro/data-middleware';
+import { setDataContextEntries } from 'effectify/astro/data-middleware';
 import DashboardGrid from '../../components/dashboard/DashboardGrid.astro';
 import DashboardPageHeader from '../../components/dashboard/DashboardPageHeader.astro';
 import Layout from '../../layouts/DashboardLayout.astro';
@@ -11,14 +11,10 @@ const currentUser = security?.userSessionData ?? null;
 
 const t = useTranslations(lang, '@studiocms/dashboard:index');
 
-setDataContext(Astro, {
-	key: 'x-required-role',
-	value: 'editor',
-});
-setDataContext(Astro, {
-	key: 'x-redirect-url',
-	value: Astro.locals.StudioCMS.routeMap.mainLinks.userProfile,
-});
+setDataContextEntries(Astro, [
+	{ key: 'x-required-role', value: 'editor' },
+	{ key: 'x-redirect-url', value: Astro.locals.StudioCMS.routeMap.mainLinks.userProfile },
+]);
 ---
 
 <Layout
@@ -46,7 +42,9 @@ setDataContext(Astro, {
         defaultLang,
         documentUpdater,
         makeTranslation,
+        registry,
     } from "studiocms:i18n/client";
+    import { AsyncResult } from "effect/reactivity";
 
     const currentPage = "@studiocms/dashboard:index";
 
@@ -54,12 +52,15 @@ setDataContext(Astro, {
 
     const i18n = $i18n(currentPage, baseTranslation[currentPage]);
 
-    $localeSettings.subscribe((locale) => {
+    registry.subscribe($localeSettings, (locale) => {
         lang = locale || defaultLang;
     });
 
-    i18n.subscribe((comp) => {
-        documentUpdater(comp, lang);
+    registry.subscribe(i18n, (val) => {
+        if (AsyncResult.isSuccess(val)) {
+            const comp = val.value;
+            documentUpdater(comp, lang);
+        }
     });
 
     if (!customElements.get("t-dashboard")) {

@@ -1,4 +1,6 @@
-import type { FolderNode } from 'studiocms:sdk/types';
+import type { FolderNode } from '@withstudiocms/sdk/types';
+
+export type { FolderNode };
 
 interface BaseProps {
 	depth?: number;

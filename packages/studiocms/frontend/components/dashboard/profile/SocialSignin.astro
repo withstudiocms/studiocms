@@ -1,12 +1,14 @@
 ---
 import type { UserSessionData } from 'studiocms:auth/lib/types';
 import { useTranslations } from 'studiocms:i18n';
-import { runSDK, SDKCoreJs } from 'studiocms:sdk';
-import type { CombinedUserData } from 'studiocms:sdk/types';
+import { runtime } from 'studiocms:runtime';
 import { Button } from 'studiocms:ui/components/button';
 import { Card } from 'studiocms:ui/components/card';
 import { Center } from 'studiocms:ui/components/center';
 import { Icon } from 'studiocms:ui/components/icon';
+import { StudioCMSSDK } from '@withstudiocms/sdk';
+import type { CombinedUserData } from '@withstudiocms/sdk/types';
+import { Effect } from 'effect';
 import { providerData } from '../../shared/oAuthButtonProviders.js';
 
 interface Props {
@@ -20,7 +22,9 @@ const user = data?.user ?? null;
 let userOAuthData: CombinedUserData['oAuthData'] | undefined;
 
 if (user) {
-	const userFullData = await runSDK(SDKCoreJs.GET.users.byId(user.id));
+	const userFullData = await runtime.runPromise(
+		StudioCMSSDK.pipe(Effect.flatMap((client) => client.GET.users.byId(user.id)))
+	);
 
 	if (userFullData) {
 		userOAuthData = userFullData.oAuthData;

@@ -1,24 +1,23 @@
-import { Password, User } from 'studiocms:auth/lib';
-import { SDKCore } from 'studiocms:sdk';
+import { authKitLive, SDKCoreLayer } from 'studiocms:runtime';
+import { AuthKit } from '@withstudiocms/auth-kit';
+import { StudioCMSSDK } from '@withstudiocms/sdk';
+import { Effect, Layer } from 'effect';
 import {
 	AllResponse,
 	createEffectAPIRoutes,
 	createJsonResponse,
-	Effect,
-	genLogger,
 	OptionsResponse,
 	readAPIContextJson,
-} from '@withstudiocms/effect';
+} from 'effectify/astro';
 import { isValidEmail } from '#schemas/external-schemas';
 
 export const { POST, OPTIONS, ALL } = createEffectAPIRoutes(
 	{
 		POST: (ctx) =>
-			genLogger('studiocms:first-time-setup:step-2:POST')(function* () {
-				const [sdk, userUtils, passwordUtils, reqData] = yield* Effect.all([
-					SDKCore,
-					User,
-					Password,
+			Effect.gen(function* () {
+				const [sdk, { User: userUtils, Password: passwordUtils }, reqData] = yield* Effect.all([
+					StudioCMSSDK,
+					AuthKit,
 					readAPIContextJson<{
 						username: string;
 						displayname: string;
@@ -106,7 +105,7 @@ export const { POST, OPTIONS, ALL } = createEffectAPIRoutes(
 				});
 
 				return createJsonResponse({ message: 'Success' }, { status: 200 });
-			}),
+			}).pipe(Effect.provide(Layer.merge(SDKCoreLayer, authKitLive))),
 		OPTIONS: () => Effect.try(() => OptionsResponse({ allowedMethods: ['POST'] })),
 		ALL: () => Effect.try(() => AllResponse()),
 	},

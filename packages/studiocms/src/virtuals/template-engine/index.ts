@@ -3,11 +3,16 @@
  * File ignored in v8 migration because it uses a vite virtual module import.
  * This will be manually migrated later.
  */
-import { SDKCore } from 'studiocms:sdk';
+import { StudioCMSSDK } from '@withstudiocms/sdk';
+import type { StudioCMSSDKError } from '@withstudiocms/sdk/errors.js';
+import type { DynamicConfigEntry, StudioCMSTemplateConfig } from '@withstudiocms/sdk/types';
 import TemplateEngine from '@withstudiocms/template-lang';
-import { Data, Effect } from '../../effect.js';
+import { Data, Effect } from 'effect';
 import defaultTemplates from './default-templates.js';
 
+/**
+ * The context for rendering templates in the template engine.
+ */
 export type EngineContext = {
 	site: {
 		title: string;
@@ -19,18 +24,47 @@ export type EngineContext = {
 
 const engine = new TemplateEngine({ strict: true });
 
+/**
+ * Custom error class for template engine errors.
+ */
 export class TemplateEngineError extends Data.TaggedError('TemplateEngineError')<{
 	message: string;
 	cause?: unknown;
 }> {}
+
+export type TemplateKeys = 'notifications' | 'passwordReset' | 'userInvite' | 'verifyEmail';
+
+export type Templates = Record<TemplateKeys, string>;
+export type AllTemplates = {
+	[key in TemplateKeys]?: string;
+};
+
+export interface TemplateEngineService {
+	getTemplate: (key: TemplateKeys) => string | undefined;
+	getDefaultTemplate: (key: TemplateKeys) => string;
+	availableTemplates: TemplateKeys[];
+	allTemplates: AllTemplates;
+	defaultTemplates: Templates;
+	updateTemplates: (
+		newTemplates: AllTemplates
+	) => Effect.Effect<DynamicConfigEntry<StudioCMSTemplateConfig>, StudioCMSSDKError, never>;
+	render: (
+		key: TemplateKeys,
+		context: EngineContext
+	) => Effect.Effect<string, TemplateEngineError, never>;
+}
 
 /**
  * The template engine provides functionality to manage and render email templates.
  *
  * It allows fetching, updating, and rendering templates with dynamic context data.
  */
-export const templateEngine = Effect.gen(function* () {
-	const sdk = yield* SDKCore;
+export const templateEngine: Effect.Effect<
+	TemplateEngineService,
+	StudioCMSSDKError | TemplateEngineError,
+	StudioCMSSDK
+> = Effect.gen(function* () {
+	const sdk = yield* StudioCMSSDK;
 
 	// Ensure the template configuration is initialized and available
 	let config = yield* sdk.CONFIG.templateConfig.get();
@@ -57,7 +91,7 @@ export const templateEngine = Effect.gen(function* () {
 		 * @param key - The key of the template to retrieve.
 		 * @returns The specified email template.
 		 */
-		getTemplate: (key: TemplateKeys) => templates[key],
+		getTemplate: (key: TemplateKeys): string | undefined => templates[key],
 
 		/**
 		 * Retrieves the default email template.
@@ -65,7 +99,7 @@ export const templateEngine = Effect.gen(function* () {
 		 * @param key - The key of the default template to retrieve.
 		 * @returns The default email template.
 		 */
-		getDefaultTemplate: (key: TemplateKeys) => defaultTemplates[key],
+		getDefaultTemplate: (key: TemplateKeys): string => defaultTemplates[key],
 
 		availableTemplates: templateKeys,
 
@@ -98,7 +132,7 @@ export const templateEngine = Effect.gen(function* () {
 					}),
 			});
 		},
-	} as const;
+	};
 });
 
 export default templateEngine;

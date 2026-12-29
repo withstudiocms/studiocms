@@ -1,79 +1,81 @@
-import { developerConfig } from 'studiocms:config';
 import pluginList from 'studiocms:plugins';
 import { settingsEndpoints } from 'studiocms:plugins/endpoints';
-import routeConfig from 'virtual:studiocms/route-config';
-import { HttpApiBuilder } from '@effect/platform';
 import { StudioCMSDashboardApiSpec } from '@withstudiocms/api-spec';
-import { AstroAPIContext, CurrentUser } from '@withstudiocms/api-spec/astro-context';
 import { DashboardAPIError } from '@withstudiocms/api-spec/dashboard';
+import type { APIContext } from 'astro';
 import { Effect, pipe } from 'effect';
-import { webHandlerToEffectHttpHandler } from 'effectify/webHandler';
+import { HttpApiBuilder } from 'effect/http-api';
+import { AstroAPIContext } from 'effectify/astro';
+import { webHandlerToEffectHttpHandler } from 'effectify/web/handlers';
+import { isAuthorized, isDashboardApiEnabled, isDashboardInDemoMode } from './_shared';
 
 /**
- * Check if the Dashboard API is enabled in the route configuration.
+ * Type representing a settings endpoint for a plugin.
  */
-const dashboardAPIEnabled = routeConfig.dashboardAPIEnabled;
+type SettingsEndpoint = {
+	identifier: string;
+	onSave: import('astro').APIRoute;
+};
 
 /**
- * Plugin Handlers for the Dashboard API
+ * Filters the settings endpoints for a given plugin.
  */
-export const PluginHandlers = HttpApiBuilder.group(
+const filterSettingsEndpoints = (
+	plugin: string
+): Effect.Effect<SettingsEndpoint, DashboardAPIError, never> =>
+	pipe(
+		pluginList.filter(({ settingsPage }) => !!settingsPage),
+		(p) => p.find(({ identifier }) => identifier === plugin),
+		(p) => {
+			if (!p) {
+				return Effect.fail(new DashboardAPIError({ error: 'Plugin not found' }));
+			}
+			const exists = settingsEndpoints.find(
+				({ identifier, onSave }) => identifier === plugin && onSave !== null
+			);
+			if (!exists) {
+				return Effect.fail(
+					new DashboardAPIError({ error: 'Plugin does not have a settings page' })
+				);
+			}
+			return Effect.succeed(
+				exists as {
+					identifier: string;
+					onSave: import('astro').APIRoute;
+				}
+			);
+		}
+	);
+
+/**
+ * Converts a settings endpoint to a web handler.
+ */
+const toWebHandler = (ctx: APIContext) => (res: SettingsEndpoint) => async (_request: Request) =>
+	res.onSave(ctx);
+
+/**
+ * Handlers for the plugins API endpoints in the StudioCMS dashboard.
+ */
+export const pluginsHandlers = HttpApiBuilder.group(
 	StudioCMSDashboardApiSpec,
 	'plugins',
 	(handlers) =>
-		handlers.handleRaw(
-			'savePluginSettings',
-			Effect.fn(
-				function* ({ path: { plugin } }) {
-					if (!dashboardAPIEnabled) {
-						return yield* new DashboardAPIError({
-							error: 'Dashboard API is disabled',
-						});
-					}
-
-					if (developerConfig.demoMode !== false) {
-						return yield* new DashboardAPIError({
-							error: 'Demo mode is enabled, this action is not allowed.',
-						});
-					}
-
-					const [userData, ctx] = yield* Effect.all([CurrentUser, AstroAPIContext]);
-
-					if (!userData.isLoggedIn || !userData.userPermissionLevel.isAdmin) {
-						return yield* new DashboardAPIError({ error: 'Unauthorized' });
-					}
-
-					const settingsPage = yield* Effect.try({
-						try: () =>
-							pipe(
-								pluginList.filter(({ settingsPage }) => !!settingsPage),
-								(p) => p.find(({ identifier }) => identifier === plugin),
-								(p) => {
-									if (!p) {
-										throw new DashboardAPIError({ error: 'Plugin not found' });
-									}
-									const exists = settingsEndpoints.find(({ identifier }) => identifier === plugin);
-									if (!exists) {
-										throw new DashboardAPIError({ error: 'Plugin does not have a settings page' });
-									}
-									return exists;
-								}
-							),
-						catch: (cause) =>
-							new DashboardAPIError({ error: (cause as Error).message || 'Internal Server Error' }),
-					});
-
-					if (!settingsPage.onSave) {
-						return new DashboardAPIError({ error: 'Plugin does not have a settings page' });
-					}
-
-					return yield* webHandlerToEffectHttpHandler(
-						settingsPage.onSave(ctx) as unknown as (request: Request) => Promise<Response>
-					);
-				},
+		handlers.handle('savePluginSettings', ({ params: { plugin } }) =>
+			Effect.all([
+				AstroAPIContext,
+				isDashboardApiEnabled,
+				isDashboardInDemoMode,
+				isAuthorized('isAdmin'),
+			]).pipe(
+				Effect.flatMap(([ctx]) =>
+					filterSettingsEndpoints(plugin).pipe(
+						Effect.map(toWebHandler(ctx)),
+						Effect.flatMap(webHandlerToEffectHttpHandler)
+					)
+				),
 				Effect.catchTags({
-					'effectify/webHandler.WebHandlerError': (cause) =>
-						new DashboardAPIError({ error: cause.message || 'Internal Server Error' }),
+					'effectify/webHandler.WebHandlerError': (error) =>
+						new DashboardAPIError({ error: error.message || 'Internal Server Error' }),
 				})
 			)
 		)

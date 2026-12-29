@@ -110,17 +110,23 @@ const t = useTranslations(lang, '@studiocms/dashboard:profile');
         baseTranslation,
         makeTranslation,
         updateElmLabel,
+        registry,
     } from "studiocms:i18n/client";
+    import { AsyncResult } from "effect/reactivity";
 
     const currentPage = "@studiocms/dashboard:profile";
 
     const i18n = $i18n(currentPage, baseTranslation[currentPage]);
 
-    i18n.subscribe((comp) => {
-        updateElmLabel("display-name", comp["basic-info-display-name"]);
-        updateElmLabel("username", comp["basic-info-username"]);
-        updateElmLabel("email", comp["basic-info-email"]);
-        updateElmLabel("account-url", comp["basic-info-website"]);
+    registry.subscribe(i18n, (comp) => {
+        if (!AsyncResult.isSuccess(comp)) {
+            return;
+        }
+        updateElmLabel("display-name", comp.value["basic-info-display-name"]);
+        updateElmLabel("username", comp.value["basic-info-username"]);
+        updateElmLabel("email", comp.value["basic-info-email"]);
+        updateElmLabel("account-url", comp.value["basic-info-website"]);
+        updateElmLabel("avatar", comp.value["basic-avatar-url"]);
     });
 
     if (!customElements.get("t-profile-basic")) {
@@ -133,11 +139,8 @@ const t = useTranslations(lang, '@studiocms/dashboard:profile');
 
 <script>
     import { toast } from "studiocms:ui/components/toaster/client";
-    import {
-        dashboardClient,
-        dashboardSharedCatchTags,
-    } from "studiocms:client/apiClients";
-    import * as Effect from "effect/Effect";
+    import { dashboardClient } from "../../../scripts/apiClient";
+    import { Effect } from "effect";
 
     const syncAvatar = document.getElementById(
         "refresh-avatar",
@@ -154,7 +157,7 @@ const t = useTranslations(lang, '@studiocms/dashboard:profile');
                     },
                 }),
             ),
-            Effect.catchTags(dashboardSharedCatchTags),
+            Effect.catch((err) => Effect.succeed({ ok: false, error: err.message })),
             Effect.runPromise,
         );
 
@@ -202,7 +205,7 @@ const t = useTranslations(lang, '@studiocms/dashboard:profile');
                     },
                 }),
             ),
-            Effect.catchTags(dashboardSharedCatchTags),
+            Effect.catch((err) => Effect.succeed({ ok: false, error: err.message })),
             Effect.runPromise,
         );
 

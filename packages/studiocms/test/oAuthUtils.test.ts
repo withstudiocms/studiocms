@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: allowed for tests */
 import { AstroError } from 'astro/errors';
+import { Effect, Exit } from 'effect';
 import { describe, expect } from 'vitest';
-import { Effect, Exit } from '../src/effect.js';
 import { getCookie, getUrlParam, ValidateAuthCodeError } from '../src/oAuthUtils';
 import { allureTester } from './fixtures/allureTester.js';
 import { parentSuiteName, sharedTags } from './test-utils';

@@ -1,6 +1,7 @@
-import { pathWithBase, StudioCMSRoutes } from 'studiocms:lib';
+import { StudioCMSRoutes } from 'studiocms:lib';
 import plugins from 'studiocms:plugins';
-import { runSDK, SDKCoreJs } from 'studiocms:sdk';
+import { SDKCoreJs } from 'studiocms:sdk';
+import { pathWithBase } from '@withstudiocms/internal_helpers/pathGenerators';
 
 // Define the link props for the navigation
 type LinkProps = {
@@ -23,7 +24,7 @@ type LinkProps = {
 export async function frontendNavigation(basePackage?: string): Promise<LinkProps[]> {
 	const searchPackage = basePackage || 'studiocms/markdown';
 
-	const pageListData = await runSDK(SDKCoreJs.GET.pages());
+	const pageListData = await SDKCoreJs.run(SDKCoreJs.GET.pages());
 
 	// Define the links for the navigation
 	const links: LinkProps[] = [];

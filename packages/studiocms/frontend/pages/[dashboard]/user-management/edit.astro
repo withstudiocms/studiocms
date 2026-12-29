@@ -1,8 +1,7 @@
 ---
-import { User } from 'studiocms:auth/lib';
 import { FormattedDate } from 'studiocms:components';
 import { useTranslations } from 'studiocms:i18n';
-import { SDKCore } from 'studiocms:sdk';
+import { runtime } from 'studiocms:runtime';
 import { Button } from 'studiocms:ui/components/button';
 import { Card } from 'studiocms:ui/components/card';
 import { Center } from 'studiocms:ui/components/center';
@@ -11,8 +10,10 @@ import { Icon } from 'studiocms:ui/components/icon';
 import { Input } from 'studiocms:ui/components/input';
 import { Modal } from 'studiocms:ui/components/modal';
 import { Select } from 'studiocms:ui/components/select';
-import { Effect, genLogger, runEffect } from '@withstudiocms/effect';
-import { setDataContext } from '@withstudiocms/effect/astro/data-middleware';
+import { AuthKit } from '@withstudiocms/auth-kit';
+import { StudioCMSSDK } from '@withstudiocms/sdk';
+import { Effect } from 'effect';
+import { setDataContextEntries } from 'effectify/astro/data-middleware';
 import PageHeader from '../../../components/dashboard/PageHeader.astro';
 import InnerSidebarElement from '../../../components/dashboard/user-mgmt/InnerSidebarElement.astro';
 import SocialSignin from '../../../components/dashboard/user-mgmt/SocialSignin.astro';
@@ -44,16 +45,17 @@ const allowedRanks = [
 	{ label: 'Visitor', value: 'visitor' },
 ];
 
-const [user, diffs, pages, userTokens] = await runEffect(
-	genLogger('studiocms/routes/dashboard/user-management/edit')(function* () {
-		const sdk = yield* SDKCore;
-		return yield* Effect.all([
-			sdk.GET.users.byId(userId),
-			sdk.diffTracking.get.byUserId.latest(userId, 5),
-			sdk.GET.pages(),
-			sdk.REST_API.tokens.get(userId),
-		]);
-	})
+const [user, diffs, pages, userTokens] = await runtime.runPromise(
+	StudioCMSSDK.pipe(
+		Effect.flatMap((client) =>
+			Effect.all([
+				client.GET.users.byId(userId),
+				client.diffTracking.get.byUserId.latest(userId, 5),
+				client.GET.pages(),
+				client.REST_API.tokens.get(userId),
+			])
+		)
+	)
 );
 
 const shouldShowOAuth = showOAuth && providerData.some(({ enabled }) => enabled);
@@ -64,25 +66,22 @@ if (isOwner) allowedRanks.unshift({ label: 'Owner', value: 'owner' });
 
 if (isAdmin) allowedRanks.unshift({ label: 'Administrator', value: 'admin' });
 
-const isAuthorized = await Effect.runPromise(
-	Effect.gen(function* () {
-		const { isUserAllowed } = yield* User;
-		return yield* isUserAllowed(userSession, user?.permissionsData?.rank ?? 'unknown');
-	})
+const isAuthorized = await runtime.runPromise(
+	AuthKit.pipe(
+		Effect.flatMap(({ User }) =>
+			User.isUserAllowed(userSession, user?.permissionsData?.rank ?? 'unknown')
+		)
+	)
 );
 
 if (!isAuthorized) {
 	return Astro.redirect(Astro.locals.StudioCMS.routeMap.mainLinks.userManagement);
 }
 
-setDataContext(Astro, {
-	key: 'x-required-role',
-	value: 'admin',
-});
-setDataContext(Astro, {
-	key: 'x-redirect-url',
-	value: Astro.locals.StudioCMS.routeMap.mainLinks.dashboardIndex,
-});
+setDataContextEntries(Astro, [
+	{ key: 'x-required-role', value: 'admin' },
+	{ key: 'x-redirect-url', value: Astro.locals.StudioCMS.routeMap.mainLinks.dashboardIndex },
+]);
 ---
 <Layout
   title={t('title')}
@@ -306,8 +305,10 @@ setDataContext(Astro, {
           defaultLang,
           documentUpdater,
           makeTranslation,
-          updateSelectOptions
+          updateSelectOptions,
+          registry
       } from 'studiocms:i18n/client';
+      import { AsyncResult } from 'effect/reactivity';
 
       const currentPage = '@studiocms/dashboard:user-mngmt-edit';
 
@@ -315,22 +316,25 @@ setDataContext(Astro, {
 
       const i18n = $i18n(currentPage, baseTranslation[currentPage]);
 
-      $localeSettings.subscribe((locale) => {
+      registry.subscribe($localeSettings, (locale) => {
           lang = locale || defaultLang;
       });
 
-      i18n.subscribe(comp => {
-        documentUpdater(comp, lang);
-        updateSelectOptions('rank', {
-          owner: comp['owner'],
-          admin: comp['admin'],
-          editor: comp['editor'],
-          visitor: comp['visitor']
-        });
-        updateSelectOptions('email-verified', {
-          true: comp['email-verified'],
-          false: comp['email-unverified']
-        });
+      registry.subscribe(i18n, (val) => {
+        if (AsyncResult.isSuccess(val)) {
+          const comp = val.value;
+          documentUpdater(comp, lang);
+          updateSelectOptions('rank', {
+            owner: comp['owner'],
+            admin: comp['admin'],
+            editor: comp['editor'],
+            visitor: comp['visitor']
+          });
+          updateSelectOptions('email-verified', {
+            true: comp['email-verified'],
+            false: comp['email-unverified']
+          });
+        }
       });
 
       if (!customElements.get('t-users-edit')) {
@@ -341,8 +345,8 @@ setDataContext(Astro, {
   <script>
     import { toast } from 'studiocms:ui/components/toaster/client';
     import { ModalHelper } from 'studiocms:ui/components/modal/client';
-    import { dashboardClient, dashboardSharedCatchTags } from 'studiocms:client/apiClients';
-    import * as Effect from 'effect/Effect';
+    import { dashboardClient } from '../../../scripts/apiClient';
+    import { Effect } from "effect";
     import { availablePermissionRanks, type AvailablePermissionRanks } from '@withstudiocms/auth-kit/types';
 
     const resetLinkModal = new ModalHelper('password-reset-link-modal');
@@ -388,7 +392,7 @@ setDataContext(Astro, {
             }
           })
         ),
-        Effect.catchTags(dashboardSharedCatchTags),
+        Effect.catch((err) => Effect.succeed({ ok: false, error: err.message })),
         Effect.runPromise
       )
 
@@ -451,7 +455,7 @@ setDataContext(Astro, {
             }
           })
         ),
-        Effect.catchTags(dashboardSharedCatchTags),
+        Effect.catch((err) => Effect.succeed({ ok: false, error: err.message })),
         Effect.runPromise
       );
 
@@ -512,7 +516,7 @@ setDataContext(Astro, {
             }
           })
         ),
-        Effect.catchTags(dashboardSharedCatchTags),
+        Effect.catch((err) => Effect.succeed({ ok: false, error: err.message })),
         Effect.runPromise
       );
 
@@ -558,7 +562,7 @@ setDataContext(Astro, {
                   }
                 })
               ),
-              Effect.catchTags(dashboardSharedCatchTags),
+              Effect.catch((err) => Effect.succeed({ ok: false, error: err.message })),
               Effect.runPromise
             );
 

@@ -3,7 +3,7 @@ import { useTranslations } from 'studiocms:i18n';
 import pluginList from 'studiocms:plugins';
 import { Button } from 'studiocms:ui/components/button';
 import { Icon } from 'studiocms:ui/components/icon';
-import { setDataContext } from '@withstudiocms/effect/astro/data-middleware';
+import { setDataContextEntries } from 'effectify/astro/data-middleware';
 import PageHeader from '../../../components/dashboard/PageHeader.astro';
 import SettingsRenderer from '../../../components/dashboard/plugins/SettingsRenderer.astro';
 import Layout from '../../../layouts/DashboardLayout.astro';
@@ -28,14 +28,10 @@ if (!pluginData) {
 	return new Response(null, { status: 404 });
 }
 
-setDataContext(Astro, {
-	key: 'x-required-role',
-	value: 'editor',
-});
-setDataContext(Astro, {
-	key: 'x-redirect-url',
-	value: Astro.locals.StudioCMS.routeMap.mainLinks.dashboardIndex,
-});
+setDataContextEntries(Astro, [
+	{ key: 'x-required-role', value: 'editor' },
+	{ key: 'x-redirect-url', value: Astro.locals.StudioCMS.routeMap.mainLinks.dashboardIndex },
+]);
 ---
 
 <Layout
@@ -92,7 +88,9 @@ setDataContext(Astro, {
       documentUpdater,
       makeTranslation,
       pageHeaderUpdater,
+      registry,
     } from "studiocms:i18n/client";
+    import { AsyncResult } from "effect/reactivity";
 
     const currentPage = "@studiocms/dashboard:plugin-settings";
 
@@ -104,18 +102,21 @@ setDataContext(Astro, {
 
     const i18n = $i18n(currentPage, baseTranslation[currentPage]);
 
-    $localeSettings.subscribe((locale) => {
+    registry.subscribe($localeSettings, (locale) => {
       lang = locale || defaultLang;
     });
 
-    i18n.subscribe((comp) => {
-      const pluginComp = {
-        ...comp,
-        header: `${comp.header}: ${pluginName}`,
-      };
+    registry.subscribe(i18n, (val) => {
+      if (AsyncResult.isSuccess(val)) {
+        const comp = val.value;
+        const pluginComp = {
+          ...comp,
+          header: `${comp.header}: ${pluginName}`,
+        };
 
-      documentUpdater(pluginComp, lang);
-      pageHeaderUpdater(pluginComp.header);
+        documentUpdater(pluginComp, lang);
+        pageHeaderUpdater(pluginComp.header);
+      }
     });
 
     if (!customElements.get("t-plugins")) {

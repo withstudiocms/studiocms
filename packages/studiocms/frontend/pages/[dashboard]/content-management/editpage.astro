@@ -1,15 +1,16 @@
 ---
 import { getRegistryComponents } from 'studiocms:component-registry/runtime';
 import { useTranslations } from 'studiocms:i18n';
-import { runSDK, SDKCoreJs } from 'studiocms:sdk';
-import { setDataContext } from '@withstudiocms/effect/astro/data-middleware';
+import { runtime } from 'studiocms:runtime';
+import { StudioCMSSDK } from '@withstudiocms/sdk';
 import { Effect } from 'effect';
-import ComponentRegistryUI from '#frontend/components/shared/ComponentRegistryUI.astro';
-import BrowserCopyOutput from '#frontend/components/shared/storage-manager/BrowserCopyOutput.astro';
-import BrowserInputArray from '#frontend/components/shared/storage-manager/BrowserInputArray.astro';
+import { setDataContextEntries } from 'effectify/astro/data-middleware';
 import EditPage from '../../../components/dashboard/content-mgmt/EditPage.astro';
 import InnerSidebarElement from '../../../components/dashboard/content-mgmt/InnerSidebarElement.astro';
 import PageHeader from '../../../components/dashboard/content-mgmt/PageHeader.astro';
+import ComponentRegistryUI from '../../../components/shared/ComponentRegistryUI.astro';
+import BrowserCopyOutput from '../../../components/shared/storage-manager/BrowserCopyOutput.astro';
+import BrowserInputArray from '../../../components/shared/storage-manager/BrowserInputArray.astro';
 import Layout from '../../../layouts/DashboardLayout.astro';
 
 const { siteConfig: config, defaultLang: lang, security } = Astro.locals.StudioCMS;
@@ -23,24 +24,24 @@ const registryData = getRegistryComponents();
 const urlParams = Astro.url.searchParams;
 const editId = urlParams.get('edit') || '';
 
-const [pageData, users, folderList, categories, tags] = await runSDK(
-	Effect.all([
-		SDKCoreJs.GET.page.byId(editId),
-		SDKCoreJs.GET.users.all(),
-		SDKCoreJs.GET.folderList(),
-		SDKCoreJs.GET.categories.getAll(),
-		SDKCoreJs.GET.tags.getAll(),
-	])
+const [pageData, users, folderList, categories, tags] = await runtime.runPromise(
+	StudioCMSSDK.pipe(
+		Effect.flatMap(({ GET }) =>
+			Effect.all([
+				GET.page.byId(editId),
+				GET.users.all(),
+				GET.folderList(),
+				GET.categories.getAll(),
+				GET.tags.getAll(),
+			])
+		)
+	)
 );
 
-setDataContext(Astro, {
-	key: 'x-required-role',
-	value: 'editor',
-});
-setDataContext(Astro, {
-	key: 'x-redirect-url',
-	value: Astro.locals.StudioCMS.routeMap.mainLinks.dashboardIndex,
-});
+setDataContextEntries(Astro, [
+	{ key: 'x-required-role', value: 'editor' },
+	{ key: 'x-redirect-url', value: Astro.locals.StudioCMS.routeMap.mainLinks.dashboardIndex },
+]);
 ---
 
 <Layout
@@ -92,20 +93,25 @@ setDataContext(Astro, {
     baseTranslation,
     defaultLang,
     documentUpdater,
+    registry,
   } from "studiocms:i18n/client";
+  import { AsyncResult } from "effect/reactivity";
 
   let lang = defaultLang;
 
   const currentPage = "@studiocms/dashboard:content-index";
 
-  $localeSettings.subscribe((locale) => {
+  registry.subscribe($localeSettings, (locale) => {
     lang = locale || defaultLang;
   });
 
   const i18n = $i18n(currentPage, baseTranslation[currentPage]);
 
-  i18n.subscribe((comp) => {
-    documentUpdater(comp, lang);
+  registry.subscribe(i18n, (val) => {
+    if (AsyncResult.isSuccess(val)) {
+      const comp = val.value;
+      documentUpdater(comp, lang);
+    }
   });
 </script>
 

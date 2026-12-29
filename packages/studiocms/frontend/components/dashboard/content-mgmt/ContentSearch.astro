@@ -33,16 +33,22 @@ const t = useTranslations(lang, '@studiocms/dashboard:content-sidebar');
         $i18n,
         baseTranslation,
         updateElmPlaceholder,
+        registry,
     } from "studiocms:i18n/client";
-    import { dashboardClient } from "studiocms:client/apiClients";
-    import * as Effect from "effect/Effect";
+    import { AsyncResult } from "effect/reactivity";
+    import { dashboardClient } from "../../../scripts/apiClient";
+    import { Effect } from "effect";
 
     const currentPage = "@studiocms/dashboard:content-sidebar";
 
     const i18n = $i18n(currentPage, baseTranslation[currentPage]);
 
-    i18n.subscribe((comp) => {
-        updateElmPlaceholder("search", comp["input-placeholder-search"]);
+    registry.subscribe(i18n, (comp) => {
+        if (!AsyncResult.isSuccess(comp)) {
+            return;
+        }
+        const compValue = comp.value;
+        updateElmPlaceholder("search", compValue["input-placeholder-search"]);
     });
 
     const $ = <E extends HTMLElement>(selector: string, context = document) =>
@@ -98,18 +104,15 @@ const t = useTranslations(lang, '@studiocms/dashboard:content-sidebar');
     }
 
     async function getSearchList(): Promise<SearchList> {
-        return await Effect.runPromise(
-            Effect.orElse(
-                dashboardClient.pipe(
+        const program: Effect.Effect<SearchList, never, never> = Effect.orElseSucceed(
+            dashboardClient.pipe(
                     Effect.flatMap((client) => client.search.searchList({})),
                     Effect.tapError(Effect.logError),
                 ),
-                () =>
-                    Effect.log(
-                        "Failed to fetch search list, returning empty list",
-                    ).pipe(Effect.as([] as SearchList)),
-            ),
-        );
+                () => [] as SearchList
+        )
+
+        return await Effect.runPromise(program);
     }
 
     function clearSearchParams(innerSidebarItemsSearch: HTMLDivElement) {

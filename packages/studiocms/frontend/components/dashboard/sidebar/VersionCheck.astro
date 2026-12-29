@@ -37,8 +37,8 @@ const status: false | 'outdated' | 'latest' | 'future' = (() => {
   import { dateTimeListener } from "../../../scripts/dateTimeListener.js";
   import { dateWithTimeAndZone } from "../../../scripts/dateWithTimeAndZone.js";
   import { timeAgo } from "../../../scripts/timeAgo.js";
-  import * as Effect from "effect/Effect";
-  import { sdkClient } from "studiocms:client/apiClients";
+  import { Effect } from "effect";
+  import { sdkClient } from "../../../scripts/apiClient";
   import { toast } from "studiocms:ui/components/toaster/client";
 
   function setupVersionChecker() {
@@ -79,12 +79,11 @@ const status: false | 'outdated' | 'latest' | 'future' = (() => {
         readonly latestVersion: null;
       };
 
-      const { latestVersion, success } = await Effect.orElse(
+      const { latestVersion, success } = await Effect.orElseSucceed(
         sdkClient.pipe(
           Effect.flatMap((client) => client.sdk.updateLatestVersionCache()),
         ),
-        () =>
-          Effect.succeed({
+        () => ({
             success: false,
             latestVersion: null,
           } as FailureVersionResponse),

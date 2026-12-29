@@ -8,7 +8,7 @@
 
 import config from 'studiocms:i18n/config';
 import { availableTranslations, currentFlags } from 'studiocms:i18n/virtual';
-import baseServerTranslations from 'studiocms/translations/en';
+import baseServerTranslations from './translations/en';
 import type { LanguageFlagIdentifier } from './utils';
 
 export type { LanguageFlagIdentifier };

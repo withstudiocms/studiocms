@@ -3,18 +3,18 @@ import 'studiocms:ui/reset-css';
 import 'studiocms:ui/global-css';
 import '../styles/auth-layout.css';
 import type { ComponentProps } from 'astro/types';
-import { LAYOUT_IDS } from '#frontend/consts.ts';
 import FallbackCanvas from '../components/auth/FallbackCanvas.astro';
 import OAuthButtonStack from '../components/auth/OAuthButtonStack.astro';
 import StaticAuthCheck from '../components/auth/StaticAuthCheck.astro';
 import ThreeCanvasLoader from '../components/auth/ThreeCanvasLoader.astro';
+import { LAYOUT_IDS } from '../consts';
 import BaseLayout from './BaseLayout.astro';
 
 const { siteConfig: config, security } = Astro.locals.StudioCMS;
 
 const userData = security?.userSessionData || null;
 
-interface Props extends ComponentProps<typeof BaseLayout> {
+interface Props extends Omit<ComponentProps<typeof BaseLayout>, 'id'> {
 	disableScreen?: boolean;
 	checkLogin?: boolean;
 }

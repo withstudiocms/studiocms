@@ -1,5 +1,5 @@
-import { Context, Effect, Layer } from '@withstudiocms/effect';
 import type { InjectedRoute } from 'astro';
+import { Context, Effect, Layer } from 'effect';
 import {
 	dashboardEnabledRoutes,
 	error404Route,
@@ -13,10 +13,9 @@ import type { InjectedRoutesWithMiddleware, ProcessedRouteConfig, RouteConfig } 
 /**
  * Effect Layer providing the StudioCMS route configuration.
  */
-export class StudioCMSRouteConfig extends Context.Tag('StudioCMSRouteConfig')<
-	StudioCMSRouteConfig,
-	RouteConfig
->() {
+export class StudioCMSRouteConfig extends Context.Service<StudioCMSRouteConfig, RouteConfig>()(
+	'StudioCMSRouteConfig'
+) {
 	static Live = (config: RouteConfig) => Layer.succeed(this, config);
 }
 

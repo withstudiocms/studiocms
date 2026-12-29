@@ -1,10 +1,12 @@
 ---
 import { type UiLanguageKeys, useTranslations } from 'studiocms:i18n';
-import { runSDK, SDKCoreJs } from 'studiocms:sdk';
+import { runtime } from 'studiocms:runtime';
 import { Button } from 'studiocms:ui/components/button';
 import { Dropdown } from 'studiocms:ui/components/dropdown';
 import { Icon } from 'studiocms:ui/components/icon';
-import FolderTreeRenderer from '#frontend/components/shared/foldertree/FolderTreeRenderer.astro';
+import { StudioCMSSDK } from '@withstudiocms/sdk';
+import { Effect } from 'effect';
+import FolderTreeRenderer from '../../shared/foldertree/FolderTreeRenderer.astro';
 import ContentSearch from './ContentSearch.astro';
 
 interface Props {
@@ -14,7 +16,9 @@ interface Props {
 const { lang } = Astro.props;
 const t = useTranslations(lang, '@studiocms/dashboard:content-sidebar');
 
-const PageFolderTree = await runSDK(SDKCoreJs.GET.pageFolderTree());
+const PageFolderTree = await runtime.runPromise(
+	StudioCMSSDK.pipe(Effect.flatMap(({ GET }) => GET.pageFolderTree()))
+);
 ---
 
 <div class="inner-sidebar-header">
@@ -111,7 +115,9 @@ const PageFolderTree = await runSDK(SDKCoreJs.GET.pageFolderTree());
     $i18n,
     baseTranslation,
     makeTranslation,
+    registry,
   } from "studiocms:i18n/client";
+  import { AsyncResult } from "effect/reactivity";
   import { DropdownHelper } from "studiocms:ui/components/dropdown/client";
 
   const createNewDropdown = new DropdownHelper("create-new-dropdown");
@@ -164,12 +170,15 @@ const PageFolderTree = await runSDK(SDKCoreJs.GET.pageFolderTree());
 
   const i18n = $i18n(currentPage, baseTranslation[currentPage]);
 
-  i18n.subscribe((comp) => {
+  registry.subscribe(i18n, (comp) => {
+    if (!AsyncResult.isSuccess(comp)) {
+        return;
+    }
     const dropdownOptions = getDropdownOptions();
 
     for (const [key, elm] of Object.entries(dropdownOptions)) {
       // @ts-ignore
-      elm.textContent = comp[key];
+      elm.textContent = comp.value[key];
     }
   });
 

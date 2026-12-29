@@ -4,15 +4,16 @@
 // We import and create a custom SMTPMailer service here for StudioCMS specific use cases
 
 import { SDKCore } from 'studiocms:sdk';
-import type { DynamicConfigEntry, StudioCMSMailerConfig } from 'studiocms:sdk/types';
+import type { DynamicConfigEntry, StudioCMSMailerConfig } from '@withstudiocms/sdk/types';
+import { Context, Effect, Layer } from 'effect';
 import {
 	type Mail,
+	type SMTPError,
 	SMTPService,
 	type SMTPTransport,
-	SMTPTransportConfig,
 	TransportConfig,
-} from '@withstudiocms/effect/smtp';
-import { Effect, genLogger, Layer, pipeLogger } from '../../effect.js';
+} from 'effectify/smtp';
+import { StudioCMSCoreError } from '../../errors';
 
 export type { Mail, SMTPTransport };
 
@@ -41,8 +42,8 @@ export type tsMailer = DynamicConfigEntry<StudioCMSMailerConfig>;
  * @returns An Effect that resolves to a TransportConfig object.
  */
 const convertTransporterConfig = (config: tsMailer) =>
-	pipeLogger('studiocms/lib/effects/smtp/convertTransporterConfig')(
-		Effect.try(() => {
+	Effect.try({
+		try: () => {
 			// Extract the required fields from the configuration object
 			const {
 				host,
@@ -82,8 +83,9 @@ const convertTransporterConfig = (config: tsMailer) =>
 					from: nullToUndefined(default_sender),
 				},
 			});
-		})
-	);
+		},
+		catch: (error) => new StudioCMSCoreError({ message: (error as Error).message, cause: error }),
+	});
 
 /**
  * Builds the SMTP transporter configuration from the database.
@@ -92,33 +94,31 @@ const convertTransporterConfig = (config: tsMailer) =>
  * @returns An Effect that resolves to a TransportConfig object.
  * If the configuration is not found, it returns an empty TransportConfig.
  */
-const buildTransporterConfig = genLogger('studiocms/lib/effects/smtp/buildTransporterConfig')(
-	function* () {
-		const sdk = yield* SDKCore;
-		const configTable = yield* sdk.CONFIG.mailerConfig.get();
+const buildTransporterConfig = Effect.gen(function* () {
+	const sdk = yield* SDKCore;
+	const configTable = yield* sdk.CONFIG.mailerConfig.get();
 
-		// If the mailer configuration is not found, return an Empty config
-		if (!configTable) {
-			return TransportConfig({
-				transport: {},
-				defaults: {},
-			});
-		}
-
-		return yield* convertTransporterConfig(configTable);
+	// If the mailer configuration is not found, return an Empty config
+	if (!configTable) {
+		return TransportConfig({
+			transport: {},
+			defaults: {},
+		});
 	}
-);
+
+	return yield* convertTransporterConfig(configTable);
+});
 
 /**
  * Represents the return type for the SMTPMailer service.
  */
 export type SMTPMailerReturn = {
-	getVersionString: () => Effect.Effect<string, Error, never>;
-	isIdle: () => Effect.Effect<boolean, Error, never>;
+	getVersionString: () => Effect.Effect<string, SMTPError, never>;
+	isIdle: () => Effect.Effect<boolean, SMTPError, never>;
 	sendMail: (
 		mailOptions: Mail.Options
-	) => Effect.Effect<SMTPTransport.SentMessageInfo, Error, never>;
-	verifyTransport: () => Effect.Effect<true, Error, never>;
+	) => Effect.Effect<SMTPTransport.SentMessageInfo, SMTPError, never>;
+	verifyTransport: () => Effect.Effect<true, SMTPError, never>;
 };
 
 /**
@@ -126,8 +126,16 @@ export type SMTPMailerReturn = {
  * @param config - The TransportConfig to use for the SMTPTransportConfig.
  * @returns The Layer that provides the SMTPTransportConfig.
  */
-const buildProvide = (config: TransportConfig) =>
-	Effect.provide(Layer.provide(SMTPService.Default, SMTPTransportConfig.makeLive(config)));
+const buildProvide = (config: TransportConfig) => Effect.provide(SMTPService.Make(config));
+
+const buildSMTPMailer = Effect.gen(function* () {
+	const config = yield* buildTransporterConfig;
+
+	const { getVersionString, isIdle, sendMail, verifyTransport }: SMTPMailerReturn =
+		yield* SMTPService.pipe(buildProvide(config));
+
+	return { verifyTransport, sendMail, isIdle, getVersionString };
+});
 
 /**
  * SMTPMailer service for sending emails.
@@ -138,18 +146,10 @@ const buildProvide = (config: TransportConfig) =>
  * @extends Effect.Service
  * @template {SMTPMailer} - The type of the service.
  */
-export class SMTPMailer extends Effect.Service<SMTPMailer>()(
-	'studiocms/lib/effects/smtp/SMTPMailer',
-	{
-		effect: genLogger('studiocms/lib/effects/smtp/SMTPMailer.effect')(function* () {
-			const config = yield* buildTransporterConfig;
-
-			const { getVersionString, isIdle, sendMail, verifyTransport }: SMTPMailerReturn =
-				yield* SMTPService.pipe(buildProvide(config));
-
-			return { verifyTransport, sendMail, isIdle, getVersionString };
-		}),
-	}
-) {}
+export class SMTPMailer extends Context.Service<SMTPMailer, SMTPMailerReturn>()(
+	'studiocms/lib/effects/smtp/SMTPMailer'
+) {
+	static Make = () => Layer.effect(this, buildSMTPMailer);
+}
 
 /* v8 ignore stop */

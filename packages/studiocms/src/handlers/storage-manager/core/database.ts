@@ -1,4 +1,4 @@
-import { runSDK, SDKCoreJs } from 'studiocms:sdk';
+import { SDKCoreJs } from 'studiocms:sdk';
 import { StudioCMSStorageManagerUrlMappings } from '@withstudiocms/sdk/tables';
 import { Schema } from 'effect';
 import type { UrlMapping, UrlMappingDatabaseDefinition } from '../definitions.js';
@@ -29,10 +29,10 @@ const getFromDb = withCodec({
  * This function inserts or updates a URL mapping in the database.
  */
 const setToDb = withEncoder({
-	encoder: Schema.Union(
+	encoder: Schema.Union([
 		StudioCMSStorageManagerUrlMappings.Insert,
-		StudioCMSStorageManagerUrlMappings.Update
-	),
+		StudioCMSStorageManagerUrlMappings.Update,
+	]),
 	callbackFn: (query, input) =>
 		query((db) =>
 			db.transaction().execute(async (trx) => {
@@ -95,13 +95,13 @@ const getAllFromDb = withDecoder({
  */
 export default class UrlMappingDatabase implements UrlMappingDatabaseDefinition {
 	async get(identifier: `storage-file://${string}`): Promise<UrlMapping | null> {
-		const result = (await runSDK(getFromDb(identifier))) as UrlMapping | undefined;
+		const result = (await SDKCoreJs.run(getFromDb(identifier))) as UrlMapping | undefined;
 
 		return result || null;
 	}
 
 	async set(mapping: UrlMapping): Promise<void> {
-		await runSDK(
+		await SDKCoreJs.run(
 			setToDb({
 				...mapping,
 				isPermanent: mapping.isPermanent ? 1 : 0,
@@ -110,7 +110,7 @@ export default class UrlMappingDatabase implements UrlMappingDatabaseDefinition 
 	}
 
 	async delete(identifier: `storage-file://${string}`): Promise<void> {
-		await runSDK(deleteFromDb(identifier));
+		await SDKCoreJs.run(deleteFromDb(identifier));
 	}
 
 	async cleanup(): Promise<number> {
@@ -122,7 +122,7 @@ export default class UrlMappingDatabase implements UrlMappingDatabaseDefinition 
 		for (const mapping of allMappings) {
 			// Only cleanup non-permanent URLs that have expired
 			if (!mapping.isPermanent && mapping.expiresAt && mapping.expiresAt <= now) {
-				await runSDK(deleteFromDb(mapping.identifier));
+				await SDKCoreJs.run(deleteFromDb(mapping.identifier));
 				deletedCount++;
 			}
 		}
@@ -131,6 +131,6 @@ export default class UrlMappingDatabase implements UrlMappingDatabaseDefinition 
 	}
 
 	async getAll(): Promise<UrlMapping[]> {
-		return (await runSDK(getAllFromDb())) as UrlMapping[];
+		return (await SDKCoreJs.run(getAllFromDb())) as UrlMapping[];
 	}
 }

@@ -9,13 +9,13 @@ import {
 	type UserQuickTools,
 	verifyUserPermissionLevel,
 } from '../../../src/virtuals/scripts/user-quick-tools';
-import { allureTesterJsDom } from '../../fixtures/allureTester-jsdom';
+import { allureTester } from '../../fixtures/allureTester';
 import { parentSuiteName, sharedTags } from '../../test-utils.js';
 
 const localSuiteName = 'UserQuickTools Virtual Script tests';
 
 describe(parentSuiteName, () => {
-	const test = allureTesterJsDom({
+	const test = allureTester({
 		suiteName: localSuiteName,
 		suiteParentName: parentSuiteName,
 	});
@@ -150,7 +150,7 @@ describe(parentSuiteName, () => {
 });
 
 describe(parentSuiteName, () => {
-	const test = allureTesterJsDom({
+	const test = allureTester({
 		suiteName: localSuiteName,
 		suiteParentName: parentSuiteName,
 	});

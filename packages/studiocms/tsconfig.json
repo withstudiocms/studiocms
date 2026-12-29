@@ -1,6 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
-  "include": ["src", "frontend"],
+  "include": ["src", "frontend", "virtual.d.ts"],
   "exclude": ["dist"],
   "compilerOptions": {
     "outDir": "./dist",

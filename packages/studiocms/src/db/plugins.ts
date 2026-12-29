@@ -2,8 +2,8 @@ import fs from 'node:fs';
 import { loadConfigFile as _loadConfigFile } from '@withstudiocms/config-utils';
 import { getDBClientLive } from '@withstudiocms/kysely/client';
 import type { StudioCMSDatabaseSchema } from '@withstudiocms/sdk/tables';
+import { Effect, Schema } from 'effect';
 import { configPaths } from '../consts.js';
-import { Effect, Schema } from '../effect.js';
 import { StudioCMSOptionsSchema } from '../schemas/index.js';
 import { type DbDialectType, getDbDriver, parseDbDialect } from './index.js';
 
@@ -20,7 +20,7 @@ const loadConfigFile = Effect.fn((root: URL) =>
  * Parse the loaded configuration with the default configuration
  */
 const parse = Effect.fn((config: Record<string, unknown> | undefined) =>
-	Schema.decode(StudioCMSOptionsSchema)(config ?? {})
+	Schema.decodeEffect(StudioCMSOptionsSchema)(config ?? {})
 );
 
 /**

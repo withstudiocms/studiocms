@@ -1,129 +1,142 @@
-import { SDKCore } from 'studiocms:sdk';
-import { HttpApiBuilder } from '@effect/platform';
+import { SDKCoreLayer } from 'studiocms:runtime';
 import { StudioCMSSDKApiSpec } from '@withstudiocms/api-spec';
 import { SDKAPIError } from '@withstudiocms/api-spec/sdk';
+import type { UserListItemsPayloadSchema } from '@withstudiocms/api-spec/sdk/schemas';
 import { simpleMdProcessor } from '@withstudiocms/internal_helpers/markdown';
-import { experimental_AstroContainer as AstroContainer } from 'astro/container';
+import { StudioCMSSDK } from '@withstudiocms/sdk';
 import { Effect, Layer } from 'effect';
+import { HttpApiBuilder } from 'effect/http-api';
 // biome-ignore lint/suspicious/noTsIgnore: Typechecker override for Astro component imports
 // @ts-ignore - This is an Astro component, so we ignore TypeScript errors for this import
 import UserListItems from '../../../components/dashboard/user-mgmt/UserListItems.astro';
-import { ProcessChangelog } from './_utils/changelog.js';
+import { renderAstroComponent } from '../_utils/astro-container';
+import { processChangelog } from '../_utils/changelog';
 
 /**
  * Utility function to catch errors in the Effect chain and convert them into SDKAPIError instances with a provided message.
  */
 const catchError = (message: string) =>
-	Effect.catchAll((error: Error) => new SDKAPIError({ error: error.message || message }));
+	Effect.catch((error: Error) => new SDKAPIError({ error: error.message || message }));
 
 /**
  * Utility function to create a response object for the changelog endpoint.
  */
-const makeChangelogResponse = (changelog: string) => ({ success: true, changelog });
+const makeChangelogResponse = Effect.fn((changelog: string) =>
+	Effect.succeed({ success: true, changelog })
+);
 
 /**
  * Utility function to create a response object for the latest version cache update endpoint.
  */
-const makeVersionResponse = (latestVersion: { version: string; lastCacheUpdate: Date }) => ({
-	success: true,
-	latestVersion,
-});
+const makeVersionResponse = Effect.fn((latestVersion: { version: string; lastCacheUpdate: Date }) =>
+	Effect.succeed({
+		success: true,
+		latestVersion,
+	})
+);
 
 /**
- * SDK API Handler - Handles all API routes related to the StudioCMS SDK, including changelog generation and page listing.
- *
- * Endpoints:
- * - POST /sdk/full-changelog.json: Generates and returns the full changelog in markdown format.
- * - GET /sdk/list-pages: Retrieves a list of all SDK documentation pages with their last updated timestamp.
- * - POST /sdk/update-latest-version-cache: Updates the cache for the latest SDK version and returns the new version information.
- *
- * Each endpoint is implemented as an Effect that interacts with the SDKCore and other utilities to perform the necessary operations.
+ * Utility function to extract content from the request parameters and payload.
  */
-export const SDKAPIHandler = HttpApiBuilder.group(StudioCMSSDKApiSpec, 'sdk', (handlers) =>
+const extractContent = ({
+	query,
+	payload,
+}: {
+	query: {
+		readonly content?: string | undefined;
+		readonly 'preload-content'?: string | undefined;
+	};
+	payload: {
+		readonly content?: string | undefined;
+	};
+}) =>
+	Effect.try({
+		try: () => {
+			if (payload.content) {
+				return payload.content;
+			}
+			if (query.content && query.content !== 'null') {
+				return query.content;
+			}
+			if (query['preload-content'] && query['preload-content'] !== 'null') {
+				return query['preload-content'];
+			}
+			return 'No content provided';
+		},
+		catch: () => new SDKAPIError({ error: 'Failed to extract content' }),
+	});
+
+/**
+ * Utility function to process markdown content into HTML.
+ */
+const processMarkdown = Effect.fn((content: string) => Effect.succeed(simpleMdProcessor(content)));
+
+/**
+ * Utility function to create a response object for the rendered markdown HTML.
+ */
+const makeMarkdownResponse = Effect.fn((html: string) => Effect.succeed({ html }));
+
+/**
+ * Utility function to render user list items using the provided payload.
+ */
+const renderUserListItems = Effect.fn(
+	({ payload }: { payload: typeof UserListItemsPayloadSchema.Type }) =>
+		renderAstroComponent(UserListItems, {
+			props: payload,
+		})
+);
+
+/**
+ * Utility function to create a response object for the rendered user list items HTML.
+ */
+const makeUserListItemsResponse = Effect.fn((html: string) => Effect.succeed({ html }));
+
+/**
+ * SDK API handler group for the 'sdk' namespace.
+ */
+const sdkApiHandler = HttpApiBuilder.group(StudioCMSSDKApiSpec, 'sdk', (handlers) =>
 	handlers
 		.handle('fullChangelog', () =>
-			ProcessChangelog.pipe(
+			processChangelog.pipe(
 				Effect.flatMap(({ runPipeline }) => runPipeline()),
-				Effect.map(makeChangelogResponse),
-				ProcessChangelog.Provide,
+				Effect.flatMap(makeChangelogResponse),
 				catchError('Failed to generate changelog')
 			)
 		)
 		.handle('updateLatestVersionCache', () =>
-			SDKCore.pipe(
-				Effect.flatMap((sdk) => sdk.UPDATE.latestVersion()),
-				Effect.map(makeVersionResponse),
+			StudioCMSSDK.pipe(
+				Effect.flatMap(({ UPDATE }) => UPDATE.latestVersion()),
+				Effect.flatMap(makeVersionResponse),
+				Effect.provide(SDKCoreLayer),
 				catchError('Failed to update latest version cache')
 			)
 		)
 );
 
 /**
- * SDK Utilities Handler - Handles utility API routes related to the StudioCMS SDK, such as rendering markdown content.
+ * SDK API handler group for the 'utils' namespace.
  */
-export const SDKUtilsHandler = HttpApiBuilder.group(StudioCMSSDKApiSpec, 'utils', (handlers) =>
+const sdkUtilsHandler = HttpApiBuilder.group(StudioCMSSDKApiSpec, 'utils', (handlers) =>
 	handlers
-		.handle(
-			'renderMarkdown',
-			Effect.fn(
-				({
-					urlParams: { content: queryParamContent, 'preload-content': preloadContent },
-					payload: { content: payloadContent },
-				}) =>
-					Effect.try({
-						try: () => {
-							let markdownContent: string | undefined;
-
-							if (payloadContent) {
-								markdownContent = payloadContent;
-							} else if (queryParamContent && queryParamContent !== 'null') {
-								markdownContent = queryParamContent;
-							} else if (preloadContent && preloadContent !== 'null') {
-								markdownContent = preloadContent;
-							} else {
-								markdownContent = 'No content provided';
-							}
-
-							const html = simpleMdProcessor(markdownContent);
-
-							return { html };
-						},
-						catch: () => new SDKAPIError({ error: 'Failed to render markdown' }),
-					})
+		.handle('renderMarkdown', (params) =>
+			extractContent(params).pipe(
+				Effect.flatMap(processMarkdown),
+				Effect.flatMap(makeMarkdownResponse)
 			)
 		)
-		.handle(
-			'userListItems',
-			Effect.fn(({ payload }) =>
-				Effect.tryPromise({
-					try: async () => {
-						const container = await AstroContainer.create();
-
-						let html = 'fail';
-
-						try {
-							html = await container.renderToString(UserListItems, {
-								props: payload,
-							});
-						} catch (error) {
-							console.error('Error rendering UserListItems:', error);
-							throw new SDKAPIError({ error: 'Failed to render user list items' });
-						}
-
-						return {
-							html,
-						};
-					},
-					catch: () => new SDKAPIError({ error: 'Failed to render user list items' }),
-				})
-			)
+		.handle('userListItems', (params) =>
+			renderUserListItems(params).pipe(Effect.flatMap(makeUserListItemsResponse))
 		)
 );
 
 /**
- * Live SDK API Handler Layer - Provides the SDKAPIHandler with all necessary dependencies for live operation.
+ * Merged SDK API handlers for both 'sdk' and 'utils' namespaces.
  */
-export const SDKAPILive = HttpApiBuilder.api(StudioCMSSDKApiSpec).pipe(
-	Layer.provide(SDKAPIHandler),
-	Layer.provide(SDKUtilsHandler)
+const sdkHandlersDeps = Layer.merge(sdkApiHandler, sdkUtilsHandler);
+
+/**
+ * Provides the SDK handlers layer.
+ */
+export const sdkHandlers = HttpApiBuilder.layer(StudioCMSSDKApiSpec).pipe(
+	Layer.provide(sdkHandlersDeps)
 );

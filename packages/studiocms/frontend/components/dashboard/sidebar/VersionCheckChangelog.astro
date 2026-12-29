@@ -13,8 +13,8 @@ const { changelog } = Astro.props;
 </frame-button>
 
 <script>
-    import * as Effect from "effect/Effect";
-    import { sdkClient } from "studiocms:client/apiClients";
+    import { Effect } from "effect";
+    import { sdkClient } from "../../../scripts/apiClient";
 
     if (!customElements.get("frame-button")) {
         class FrameButton extends HTMLElement {
@@ -86,7 +86,7 @@ const { changelog } = Astro.props;
                 });
 
                 slot.addEventListener("click", async () => {
-                    const { changelog } = await Effect.orElse(
+                    const { changelog } = await Effect.orElseSucceed(
                         sdkClient.pipe(
                             Effect.flatMap((client) =>
                                 client.sdk.fullChangelog({
@@ -97,8 +97,7 @@ const { changelog } = Astro.props;
                                 }),
                             ),
                         ),
-                        () =>
-                            Effect.succeed({
+                        () => ({
                                 success: false,
                                 changelog:
                                     "Failed to load changelog. Please try again later.",

@@ -1,16 +1,13 @@
 ---
 import type { UiLanguageKeys } from 'studiocms:i18n';
 import { useTranslations } from 'studiocms:i18n';
-import type { tsPageDataCategoriesSelect, tsPageDataTagsSelect } from 'studiocms:sdk/types';
 import { Button } from 'studiocms:ui/components/button';
 import { Dropdown } from 'studiocms:ui/components/dropdown';
 import { Icon } from 'studiocms:ui/components/icon';
 import { TabItem, Tabs } from 'studiocms:ui/components/tabs';
-import {
-	categoriesToTaxonomyNodes,
-	tagsToTaxonomyNodes,
-} from '#frontend/components/shared/taxonomy/shared.js';
-import TaxonomyTreeRenderer from '#frontend/components/shared/taxonomy/TaxonomyTreeRenderer.astro';
+import type { tsPageDataCategoriesSelect, tsPageDataTagsSelect } from '@withstudiocms/sdk/types';
+import { categoriesToTaxonomyNodes, tagsToTaxonomyNodes } from '../../shared/taxonomy/shared.js';
+import TaxonomyTreeRenderer from '../../shared/taxonomy/TaxonomyTreeRenderer.astro';
 import TaxonomySearch from './TaxonomySearch.astro';
 import { appendQueryParamsToPath } from './utils.js';
 
@@ -235,7 +232,9 @@ const tagData = tagsToTaxonomyNodes(tags);
         $i18n,
         baseTranslation,
         updateTabLabel,
+        registry,
     } from "studiocms:i18n/client";
+    import { AsyncResult } from "effect/reactivity";
 
     const currentPage = "@studiocms/dashboard:taxonomy-sidebar";
 
@@ -285,14 +284,17 @@ const tagData = tagsToTaxonomyNodes(tags);
         return returnData;
     };
 
-    i18n.subscribe((comp) => {
-        updateTabLabel("categories-tab", comp["tab-label-categories"]);
-        updateTabLabel("tags-tab", comp["tab-label-tags"]);
+    registry.subscribe(i18n, (comp) => {
+        if (!AsyncResult.isSuccess(comp)) {
+            return;
+        }
+        updateTabLabel("categories-tab", comp.value["tab-label-categories"]);
+        updateTabLabel("tags-tab", comp.value["tab-label-tags"]);
         const dropdownOptions = getDropdownOptions();
 
         for (const [key, elm] of Object.entries(dropdownOptions)) {
             // @ts-ignore
-            elm.textContent = comp[key];
+            elm.textContent = comp.value[key];
         }
     });
 </script>

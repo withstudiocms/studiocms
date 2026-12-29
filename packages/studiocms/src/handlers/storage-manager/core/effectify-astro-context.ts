@@ -1,9 +1,9 @@
-import { runSDK, SDKCoreJs } from 'studiocms:sdk';
-import { HttpServerResponse } from '@effect/platform';
-import type { HttpBodyError } from '@effect/platform/HttpBody';
+import { SDKCoreJs } from 'studiocms:sdk';
 import { UserPermissionLevel } from '@withstudiocms/auth-kit/types';
 import type { APIContext } from 'astro';
 import type { Effect } from 'effect';
+import { HttpServerResponse } from 'effect/http';
+import type { HttpBodyError } from 'effect/http/HttpBody';
 import type {
 	ContextDriverDefinition,
 	ContextHandler,
@@ -43,7 +43,7 @@ export default class EffectifyAstroContextDriver
 						}
 						const token = parts[1];
 
-						const user = await runSDK(SDKCoreJs.REST_API.tokens.verify(token));
+						const user = await SDKCoreJs.run(SDKCoreJs.REST_API.tokens.verify(token));
 
 						if (!user) {
 							return false;

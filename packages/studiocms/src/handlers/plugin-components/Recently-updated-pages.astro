@@ -1,23 +1,25 @@
 ---
 import { FormattedDate } from 'studiocms:components';
-import { runSDK, SDKCoreJs } from 'studiocms:sdk';
+import { runtime } from 'studiocms:runtime';
 import { Badge } from 'studiocms:ui/components/badge';
 import { Card } from 'studiocms:ui/components/card';
 import { Center } from 'studiocms:ui/components/center';
+import { StudioCMSSDK } from '@withstudiocms/sdk';
+import { Effect } from 'effect';
 import { allowedIdentifiers, sortByDate, withinLast30Days } from './utils.js';
 
-// Get all pages and users from the database
-const allPages = await runSDK(SDKCoreJs.GET.pages(true));
-
-// Filter out the pages that are not allowed
-const totalPages = allPages
-	.map((page) => page)
-	.filter((page) => allowedIdentifiers.includes(page.package));
-
-const recentlyUpdatedPages = totalPages
-	.filter((page) => withinLast30Days(page.updatedAt || page.publishedAt))
-	.sort((a, b) => sortByDate(a.updatedAt || a.publishedAt, b.updatedAt || b.publishedAt))
-	.slice(0, 3);
+const recentlyUpdatedPages = await runtime.runPromise(
+	StudioCMSSDK.pipe(
+		Effect.flatMap((sdk) => sdk.GET.pages(true)),
+		Effect.map((pages) =>
+			pages
+				.filter((page) => allowedIdentifiers.includes(page.package))
+				.filter((page) => withinLast30Days(page.updatedAt || page.publishedAt))
+				.sort((a, b) => sortByDate(a.updatedAt || a.publishedAt, b.updatedAt || b.publishedAt))
+				.slice(0, 3)
+		)
+	)
+);
 
 const genericTranslationProps = {
 	plugin: 'studiocms',

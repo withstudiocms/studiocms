@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { convertToSafeString, rendererComponentFilter } from '@withstudiocms/internal_helpers';
 import { addVirtualImports } from '@withstudiocms/internal_helpers/astro-integration';
 import createPathResolver from '@withstudiocms/internal_helpers/pathResolver';
@@ -7,7 +8,7 @@ import { Schema } from 'effect';
 import { defineProject, mergeConfig } from 'vitest/config';
 import { configShared } from '../../vitest.shared.js';
 import { type StudioCMSOptions, StudioCMSOptionsSchema } from './src/schemas/config/index.js';
-import { TestStudioCmsUiInstance } from './src/test-utils.js';
+import { TestStudioCmsUiInstance } from './src/test-ui-instance.js';
 import {
 	availableTranslationFileKeys,
 	availableTranslations,
@@ -16,6 +17,7 @@ import {
 import { buildVirtualConfig } from './src/virtuals/utils';
 
 const { resolve, resolveModuleSpecifier } = createPathResolver(import.meta.url);
+const packageRoot = fileURLToPath(new URL('.', import.meta.url));
 
 const CMSConfig: StudioCMSOptions = {
 	dbStartPage: false,
@@ -92,9 +94,10 @@ const testIntegration: AstroIntegration = {
 export default defineProject(
 	getViteConfig(
 		mergeConfig(configShared, {
+			root: packageRoot,
 			test: {
 				name: 'studiocms',
-				include: ['**/*.test.ts'],
+				include: ['test/**/*.test.ts'],
 			},
 		}),
 		{

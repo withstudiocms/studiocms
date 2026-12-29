@@ -11,46 +11,39 @@
 */
 
 import crypto from 'node:crypto';
-import { User, VerifyEmail } from 'studiocms:auth/lib';
+import { VerifyEmail } from 'studiocms:auth/lib';
 import config, { dashboardConfig } from 'studiocms:config';
 import { defaultLang } from 'studiocms:i18n';
 import { StudioCMSRoutes } from 'studiocms:lib';
-import { SDKCore } from 'studiocms:sdk';
+import { authKitLive, SDKCoreLayer, verifyEmailLive } from 'studiocms:runtime';
 import SCMSUiVersion from 'studiocms:ui/version';
 import SCMSVersion from 'studiocms:version';
-import {
-	Config,
-	defineDataMiddleware,
-	defineMiddlewareRouter,
-	Effect,
-	Layer,
-	Logger,
-	type LogLevel,
-	MiddlewareError,
-	Schema,
-} from '@withstudiocms/effect';
+import { AuthKit } from '@withstudiocms/auth-kit';
+import { StudioCMSSDK } from '@withstudiocms/sdk';
+import type { APIContext } from 'astro';
+import { Config, Effect, Layer, Logger, pipe, References, Schema } from 'effect';
+import { defineDataMiddleware, MiddlewareError } from 'effectify/astro/data-middleware';
+import { defineMiddlewareRouter } from 'effectify/astro/middleware';
 import { STUDIOCMS_EDITOR_CSRF_COOKIE_NAME } from '#consts';
 import { getUserPermissions, makeFallbackSiteConfig, SetLocal, setLocals } from './utils.js';
 
-const parseLevel = (level: string | LogLevel.LogLevel): string => {
-	if (level && typeof level === 'object' && '_tag' in level) {
-		return level._tag;
-	}
-	return level;
-};
-
 // Load the log level from the configuration and apply it as a layer
-const LogLevelLive = Config.withDefault(
-	Config.logLevel('STUDIOCMS_LOGLEVEL'),
-	config.logLevel
-).pipe(
-	Effect.tap((level) => Effect.log(`StudioCMS Middleware Log Level set to: ${parseLevel(level)}`)),
-	Effect.andThen((level) =>
-		// Set the minimum log level
-		Logger.minimumLogLevel(level as LogLevel.LogLevel)
-	),
-	Layer.unwrapEffect, // Convert the effect into a layer
-	Layer.provide(Logger.pretty) // Ensure that the Logger.pretty layer is included
+type EffectLogLevel = Effect.Success<ReturnType<typeof Config.LogLevel>>;
+const defaultLogLevel = (
+	config.logLevel === 'Warning' ? 'Warn' : config.logLevel
+) as EffectLogLevel;
+
+/**
+ * Layer for setting the log level in the middleware.
+ * Uses the configured log level or falls back to the default.
+ */
+const LogLevelLive = Layer.effect(
+	References.MinimumLogLevel,
+	Config.withDefault(Config.LogLevel('STUDIOCMS_LOGLEVEL'), defaultLogLevel).pipe(
+		Effect.catchTag('ConfigError', () => Effect.succeed<EffectLogLevel>(defaultLogLevel)),
+		Effect.tap((level) => Effect.log(`StudioCMS Middleware Log Level set to: ${level}`)),
+		Effect.provide(Logger.layer([Logger.consolePretty()]))
+	)
 );
 
 // Import the dashboard route override from the configuration
@@ -67,6 +60,70 @@ const dashboardRoute = dashboardConfig.dashboardRouteOverride || 'dashboard';
  * @returns A Response object with a 200 OK status.
  */
 const okResponse = () => new Response(null, { status: 200 });
+
+/**
+ * Helper function to set the editor CSRF token as a cookie.
+ *
+ * This function sets the CSRF token in the context's cookies with appropriate security settings.
+ * It ensures the token is HTTP-only, has the correct path, same-site policy, and secure flag based on the request protocol.
+ *
+ * @param context - The API context from Astro.
+ * @returns A function that takes a token string and sets it as a cookie.
+ */
+const setEditorCSRFToken = (context: APIContext) => (token: string) =>
+	Effect.sync(() => {
+		context.cookies.set(STUDIOCMS_EDITOR_CSRF_COOKIE_NAME, token, {
+			httpOnly: true,
+			path: '/',
+			sameSite: 'strict',
+			secure: (() => {
+				if (context.url.protocol === 'https:') return true;
+				const xfp = context.request.headers.get('x-forwarded-proto')?.toLowerCase() ?? '';
+				return xfp
+					.split(',')
+					.map((s) => s.trim())
+					.includes('https');
+			})(),
+		});
+		return token;
+	});
+
+/**
+ * Class representing an early continuation in the middleware sequence.
+ * This is used to short-circuit the middleware and return an early response.
+ */
+class ContinueEarly {
+	readonly _tag = 'ContinueEarly';
+	okResponse: Response;
+
+	constructor(okResponse: Response) {
+		this.okResponse = okResponse;
+	}
+}
+
+/**
+ * Helper function to check a condition and either succeed with a value or continue early.
+ *
+ * This function is used to enforce conditions in the middleware sequence. If the condition is true,
+ * it succeeds with the provided value. If the condition is false, it fails with a ContinueEarly instance,
+ * allowing the middleware to short-circuit and return an early response.
+ *
+ * @param condition - The condition to check.
+ * @param value - The value to succeed with if the condition is true.
+ * @param okResponse - The response to use if continuing early.
+ * @returns An Effect that either succeeds with the value or fails with ContinueEarly.
+ */
+const isTrueOrContinueEarly = <T>(
+	condition: boolean,
+	value: T,
+	okResponse: Response
+): Effect.Effect<T, ContinueEarly, never> =>
+	condition ? Effect.succeed(value) : Effect.fail(new ContinueEarly(okResponse));
+
+/**
+ * User permission levels in ascending order.
+ */
+const levels = ['visitor', 'editor', 'admin', 'owner'];
 
 /**
  * Main middleware sequence for StudioCMS.
@@ -87,33 +144,30 @@ export const onRequest = defineMiddlewareRouter([
 		includePaths: ['/**'],
 		excludePaths: ['/_studiocms-devapps/**', '/_web-vitals**'],
 		priority: 1,
-		handler: Effect.fn(function* (context, next) {
-			const {
-				GET,
-				MIDDLEWARES: { verifyCache },
-			} = yield* SDKCore;
-
-			if (!['/studiocms_api/dashboard/verify-session'].includes(context.url.pathname)) {
-				yield* verifyCache();
-			}
-
-			const [latestVersion, siteConfig] = yield* Effect.all([
-				GET.latestVersion(),
-				GET.siteConfig(),
-			]);
-
-			// Set the StudioCMS base context locals
-			yield* setLocals(context, SetLocal.GENERAL, {
-				SCMSGenerator: `StudioCMS v${SCMSVersion}`,
-				SCMSUiGenerator: `StudioCMS UI v${SCMSUiVersion}`,
-				siteConfig: siteConfig ?? makeFallbackSiteConfig(),
-				routeMap: StudioCMSRoutes,
-				defaultLang,
-				latestVersion,
-			});
-
-			return next();
-		}),
+		handler: Effect.fn((context, next) =>
+			StudioCMSSDK.pipe(
+				Effect.flatMap(({ GET, MIDDLEWARES: { verifyCache } }) =>
+					pipe(
+						['/studiocms_api/dashboard/verify-session'].includes(context.url.pathname)
+							? Effect.void
+							: verifyCache(),
+						Effect.andThen(Effect.all([GET.latestVersion(), GET.siteConfig()])),
+						Effect.flatMap(([latestVersion, siteConfig]) =>
+							setLocals(context, SetLocal.GENERAL, {
+								SCMSGenerator: `StudioCMS v${SCMSVersion}`,
+								SCMSUiGenerator: `StudioCMS UI v${SCMSUiVersion}`,
+								siteConfig: siteConfig ?? makeFallbackSiteConfig(),
+								routeMap: StudioCMSRoutes,
+								defaultLang,
+								latestVersion,
+							})
+						),
+						Effect.andThen(Effect.succeed(next()))
+					)
+				),
+				Effect.provide(SDKCoreLayer)
+			)
+		),
 	},
 	{
 		/**
@@ -123,34 +177,27 @@ export const onRequest = defineMiddlewareRouter([
 		 */
 		includePaths: [`/${dashboardRoute}/**`, '/studiocms_api/**'],
 		priority: 2,
-		handler: Effect.fn(function* (context, next) {
-			const { getUserData, isEmailVerificationEnabled } = yield* Effect.gen(function* () {
-				const [{ getUserData }, { isEmailVerificationEnabled }] = yield* Effect.all([
-					User,
-					VerifyEmail,
-				]);
-				return { getUserData, isEmailVerificationEnabled };
-			}).pipe(VerifyEmail.Provide);
-
-			// Retrieve the user session data from the context locals or fetch it
-			const [userSessionData, emailVerificationEnabled] = yield* Effect.all([
-				getUserData(context),
-				isEmailVerificationEnabled(),
-			]);
-
-			// Get the user permission levels based on the session data
-			const userPermissionLevel = yield* getUserPermissions(userSessionData);
-
-			// Set the security-related data in the context locals
-			yield* setLocals(context, SetLocal.SECURITY, {
-				userSessionData,
-				emailVerificationEnabled: emailVerificationEnabled ?? false,
-				userPermissionLevel,
-			});
-
-			// Continue to the next middleware
-			return next();
-		}),
+		handler: Effect.fn((context, next) =>
+			Effect.all([AuthKit, VerifyEmail]).pipe(
+				Effect.flatMap(([{ User }, { isEmailVerificationEnabled }]) =>
+					Effect.all([User.getUserData(context), isEmailVerificationEnabled()]).pipe(
+						Effect.flatMap(([userSessionData, emailVerificationEnabled]) =>
+							getUserPermissions(userSessionData).pipe(
+								Effect.flatMap((userPermissionLevel) =>
+									setLocals(context, SetLocal.SECURITY, {
+										userSessionData,
+										emailVerificationEnabled: emailVerificationEnabled ?? false,
+										userPermissionLevel,
+									})
+								)
+							)
+						)
+					)
+				),
+				Effect.andThen(Effect.succeed(next())),
+				Effect.provide([authKitLive, verifyEmailLive])
+			)
+		),
 	},
 	{
 		includePaths: [`/${dashboardRoute}/**`],
@@ -170,75 +217,62 @@ export const onRequest = defineMiddlewareRouter([
 		handler: defineDataMiddleware(
 			Schema.Struct({
 				'x-required-role': Schema.optional(
-					Schema.Literal('owner', 'admin', 'editor', 'visitor', 'none')
+					Schema.Literals(['owner', 'admin', 'editor', 'visitor', 'none'])
 				),
 				'x-redirect-url': Schema.optional(Schema.String),
 			}),
-			Effect.fn(
-				function* (context, data) {
-					const getUserData = (yield* User).getUserData;
-
-					yield* Effect.logDebug('Data middleware received headers:', data);
-
-					// Get the required role from the headers, defaulting to 'none' if not provided
-					// This is an 'Opt-in' Middleware
-					const requiredRole = data['x-required-role'] ?? 'none';
-					const redirectUrl = data['x-redirect-url'] ?? `/${dashboardRoute}`;
-
-					// If the required role is 'none', allow access without checking user data
-					if (requiredRole === 'none') {
-						yield* Effect.logDebug(
-							'No required role specified, allowing access without authentication'
-						);
-						return okResponse();
-					}
-
-					// Retrieve the user session data from the context locals or fetch it
-					const userSessionData =
-						context.locals.StudioCMS.security?.userSessionData ?? (yield* getUserData(context));
-
-					if (!userSessionData.isLoggedIn) {
-						yield* Effect.logDebug('User is not logged in, redirecting to login page');
-						return context.redirect(StudioCMSRoutes.authLinks.loginURL);
-					}
-
-					yield* Effect.logDebug(
-						'User is logged in, checking permissions for required role:',
-						requiredRole
-					);
-
-					const userPermissionLevel = userSessionData.permissionLevel;
-
-					if (!userPermissionLevel) {
-						yield* Effect.logDebug(
-							'User permission level is missing, redirecting to logout to reset session'
-						);
-						// How did the user get here? Log them out to reset session
-						return context.redirect(`/${dashboardRoute}/logout`);
-					}
-
-					yield* Effect.logDebug(
-						`User permission level: ${userPermissionLevel}, required role: ${requiredRole}`
-					);
-
-					const levels = ['visitor', 'editor', 'admin', 'owner'];
-					const userLevelIndex = levels.indexOf(userPermissionLevel);
-					const requiredLevelIndex = levels.indexOf(requiredRole);
-
-					if (userLevelIndex < requiredLevelIndex) {
-						yield* Effect.logDebug(
-							`User does not have required permissions (user level: ${userPermissionLevel}, required level: ${requiredRole}), redirecting to:`,
-							redirectUrl
-						);
-						return context.redirect(redirectUrl);
-					}
-
-					yield* Effect.logDebug('User has required permissions, allowing access');
-					return okResponse();
-				},
-				Effect.provide(LogLevelLive),
-				Effect.catchAll(
-					(cause) => new MiddlewareError({ message: 'Failed to get user data', cause })
+			Effect.fn((context, data) =>
+				AuthKit.pipe(
+					Effect.flatMap(({ User }) =>
+						Effect.logDebug('Data middleware received headers:', data).pipe(
+							Effect.andThen(
+								Effect.succeed({
+									requiredRole: data['x-required-role'] ?? 'none',
+									redirectUrl: data['x-redirect-url'] ?? `/${dashboardRoute}`,
+								})
+							),
+							Effect.tap(({ requiredRole }) =>
+								requiredRole === 'none'
+									? Effect.logDebug(
+											'No required role specified, allowing access without authentication'
+										).pipe(Effect.andThen(Effect.fail(new ContinueEarly(okResponse()))))
+									: Effect.void
+							),
+							Effect.flatMap(({ redirectUrl, requiredRole }) =>
+								(context.locals.StudioCMS.security?.userSessionData
+									? Effect.succeed(context.locals.StudioCMS.security?.userSessionData)
+									: User.getUserData(context)
+								).pipe(
+									Effect.flatMap((userSessionData) =>
+										isTrueOrContinueEarly(
+											userSessionData.isLoggedIn,
+											userSessionData,
+											context.redirect(StudioCMSRoutes.authLinks.loginURL)
+										).pipe(
+											Effect.flatMap(({ permissionLevel }) =>
+												levels.indexOf(permissionLevel) < levels.indexOf(requiredRole)
+													? Effect.logDebug('User has required permissions, allowing access').pipe(
+															Effect.andThen(Effect.succeed(okResponse()))
+														)
+													: Effect.logDebug(
+															`User does not have required permissions (user level: ${permissionLevel}, required level: ${requiredRole}), redirecting to:`,
+															redirectUrl
+														).pipe(
+															Effect.andThen(
+																Effect.fail(new ContinueEarly(context.redirect(redirectUrl)))
+															)
+														)
+											)
+										)
+									)
+								)
+							)
+						)
+					),
+					Effect.provide([authKitLive, LogLevelLive]),
+					Effect.catch(
+						(cause) => new MiddlewareError({ message: 'Failed to get user data', cause })
+					)
 				)
 			)
 		),
@@ -251,29 +285,17 @@ export const onRequest = defineMiddlewareRouter([
 		 */
 		includePaths: [`/${dashboardRoute}/content-management/edit/**`],
 		priority: 4,
-		handler: Effect.fn(function* (context, next) {
-			const csrfToken = crypto.randomBytes(32).toString('hex');
-			context.cookies.set(STUDIOCMS_EDITOR_CSRF_COOKIE_NAME, csrfToken, {
-				httpOnly: true,
-				path: '/',
-				sameSite: 'strict',
-				secure: (() => {
-					if (context.url.protocol === 'https:') return true;
-					const xfp = context.request.headers.get('x-forwarded-proto')?.toLowerCase() ?? '';
-					return xfp
-						.split(',')
-						.map((s) => s.trim())
-						.includes('https');
-				})(),
-			});
-
-			// Update the context locals with the CSRF token for the editor
-			yield* setLocals(context, SetLocal.PLUGINS, {
-				editorCSRFToken: csrfToken,
-			});
-
-			return next();
-		}),
+		handler: Effect.fn((context, next) =>
+			Effect.succeed(crypto.randomBytes(32).toString('hex')).pipe(
+				Effect.flatMap(setEditorCSRFToken(context)),
+				Effect.flatMap((csrfToken) =>
+					setLocals(context, SetLocal.PLUGINS, {
+						editorCSRFToken: csrfToken,
+					})
+				),
+				Effect.andThen(Effect.succeed(next()))
+			)
+		),
 	},
 ]);
 /* v8 ignore stop */

@@ -1,8 +1,9 @@
 import { UserPermissionLevel, type UserSessionData } from '@withstudiocms/auth-kit/types';
 import { getLevel } from '@withstudiocms/auth-kit/utils/user';
-import { Data, deepmerge, Effect, genLogger } from '@withstudiocms/effect';
 import type { DynamicConfigEntry, StudioCMSSiteConfig } from '@withstudiocms/sdk/types';
 import type { APIContext } from 'astro';
+import { Data, Effect } from 'effect';
+import { merge } from 'effectify/merge';
 
 export const getUserPermissionLevel = Effect.fn(
 	'@withstudiocms/AuthKit/modules/user.getUserPermissionLevel'
@@ -33,7 +34,7 @@ export const getUserPermissionLevel = Effect.fn(
  * - `isOwner`: True if the user has owner-level permissions.
  */
 export const getUserPermissions = (userData: UserSessionData) =>
-	genLogger('studiocms/middleware/utils/getUserPermissions')(function* () {
+	Effect.gen(function* () {
 		const userPermissionLevel = yield* getUserPermissionLevel(userData);
 
 		return {
@@ -106,13 +107,20 @@ export enum SetLocal {
 	PLUGINS = 'plugins',
 }
 
+/**
+ * Extracts the general local values from the StudioCMS context.
+ *
+ * @param StudioCMS - The StudioCMS context from the API locals.
+ * @returns The general local values, excluding 'security' and 'plugins'.
+ */
 function getGeneralLocals(StudioCMS: APIContext['locals']['StudioCMS']): SetLocalValues['general'] {
 	const { security: _s, plugins: _p, ...general } = StudioCMS || {};
 	return general;
 }
 
-const sharedOpts = { mergeArrays: false } as const;
-
+/**
+ * Custom error class for handling middleware locals-related errors.
+ */
 class MiddlewareLocalsError extends Data.TaggedError('MiddlewareLocalsError')<{
 	message: string;
 	cause?: unknown;
@@ -143,9 +151,8 @@ export const setLocals = Effect.fn(function* <
 			// Merge general values into the root of StudioCMS
 			// Exclude 'security' and 'plugins' to avoid overwriting them
 			const generalValues = getGeneralLocals(context.locals.StudioCMS);
-			const updatedValues = (yield* deepmerge(
-				(merge) => merge(generalValues, values),
-				sharedOpts
+			const updatedValues = (yield* merge((combine) =>
+				combine(generalValues, values)
 			)) as SetLocalValues[SetLocal.GENERAL];
 
 			// Update the locals with the merged values
@@ -158,9 +165,8 @@ export const setLocals = Effect.fn(function* <
 			// Merge security values into the 'security' property of StudioCMS
 			// This will not overwrite 'general' or 'plugins'
 			const currentValues = context.locals.StudioCMS?.security ?? {};
-			const updatedValues = (yield* deepmerge(
-				(merge) => merge(currentValues, values),
-				sharedOpts
+			const updatedValues = (yield* merge((combine) =>
+				combine(currentValues, values)
 			)) as SetLocalValues[SetLocal.SECURITY];
 
 			// Update the locals with the merged security values
@@ -174,9 +180,8 @@ export const setLocals = Effect.fn(function* <
 			// Merge plugin values into the 'plugins' property of StudioCMS
 			// This will not overwrite 'general' or 'security'
 			const currentValues = context.locals.StudioCMS?.plugins ?? {};
-			const updatedValues = (yield* deepmerge(
-				(merge) => merge(currentValues, values),
-				sharedOpts
+			const updatedValues = (yield* merge((combine) =>
+				combine(currentValues, values)
 			)) as SetLocalValues[SetLocal.PLUGINS];
 
 			// Update the locals with the merged plugin values

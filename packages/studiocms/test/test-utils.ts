@@ -1,6 +1,3 @@
-import type { APIContext } from 'astro';
-import { StudioCMSRoutes } from '../src/virtuals/lib/routeMap';
-
 export const parentSuiteName = 'studiocms Tests';
 export const sharedTags = ['package:studiocms', 'type:unit'];
 
@@ -32,35 +29,3 @@ export const makeRendererProps = (content: string | null) => ({
 		},
 	},
 });
-
-export const MockAstroLocals = (): APIContext['locals'] => {
-	const date = new Date();
-	return {
-		StudioCMS: {
-			siteConfig: {
-				id: '',
-				data: {
-					title: 'Test Site',
-					description: 'A test site for StudioCMS',
-					defaultOgImage: 'https://example.com/default-og-image.png',
-					diffPerPage: 10,
-					enableDiffs: false,
-					enableMailer: false,
-					gridItems: [],
-					loginPageBackground: 'studiocms-curves',
-					loginPageCustomImage: null,
-					siteIcon: null,
-					_config_version: '1.0.0',
-				},
-			},
-			defaultLang: 'en',
-			latestVersion: {
-				lastCacheUpdate: date,
-				version: '0.0.0-test',
-			},
-			SCMSGenerator: 'StudioCMS v0.0.0-test',
-			SCMSUiGenerator: 'StudioCMS UI v0.0.0-test',
-			routeMap: StudioCMSRoutes,
-		},
-	};
-};

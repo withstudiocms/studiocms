@@ -1,12 +1,14 @@
 ---
 import { type UiLanguageKeys, useTranslations } from 'studiocms:i18n';
-import { runSDK, SDKCoreJs } from 'studiocms:sdk';
+import { runtime } from 'studiocms:runtime';
 import { Button } from 'studiocms:ui/components/button';
 import { Divider } from 'studiocms:ui/components/divider';
 import { Dropdown } from 'studiocms:ui/components/dropdown';
 import { Icon } from 'studiocms:ui/components/icon';
 import { Input } from 'studiocms:ui/components/input';
 import type { AvailablePermissionRanks } from '@withstudiocms/auth-kit/types';
+import { StudioCMSSDK } from '@withstudiocms/sdk';
+import { Effect } from 'effect';
 import UserListItem from './UserListItem.astro';
 
 interface Props {
@@ -15,7 +17,9 @@ interface Props {
 
 const { lang } = Astro.props;
 
-const Users = await runSDK(SDKCoreJs.GET.users.all());
+const Users = await runtime.runPromise(
+	StudioCMSSDK.pipe(Effect.flatMap(({ GET }) => GET.users.all()))
+);
 
 const safeUsers: {
 	id: string;
@@ -121,7 +125,9 @@ const t = useTranslations(lang, '@studiocms/dashboard:user-mngmt-sidebar');
         $i18n,
         baseTranslation,
         updateElmPlaceholder,
+        registry,
     } from "studiocms:i18n/client";
+    import { AsyncResult } from "effect/reactivity";
 
     const dropdownKeys: Record<string, string> = {
         "new-user": "dropdown-create-user",
@@ -162,14 +168,17 @@ const t = useTranslations(lang, '@studiocms/dashboard:user-mngmt-sidebar');
 
     const i18n = $i18n(currentPage, baseTranslation[currentPage]);
 
-    i18n.subscribe((comp) => {
-        updateElmPlaceholder("search", comp["input-placeholder-search"]);
+    registry.subscribe(i18n, (comp) => {
+        if (!AsyncResult.isSuccess(comp)) {
+            return;
+        }
+        updateElmPlaceholder("search", comp.value["input-placeholder-search"]);
 
         const dropdownOptions = getDropdownOptions();
 
         for (const [key, elm] of Object.entries(dropdownOptions)) {
             // @ts-ignore
-            elm.textContent = comp[key];
+            elm.textContent = comp.value[key];
         }
     });
 </script>
@@ -178,11 +187,8 @@ const t = useTranslations(lang, '@studiocms/dashboard:user-mngmt-sidebar');
     import { DropdownHelper } from "studiocms:ui/components/dropdown/client";
     import { ModalHelper } from "studiocms:ui/components/modal/client";
     import { toast } from "studiocms:ui/components/toaster/client";
-    import {
-        dashboardClient,
-        dashboardSharedCatchTags,
-    } from "studiocms:client/apiClients";
-    import * as Effect from "effect/Effect";
+    import { dashboardClient } from "../../../scripts/apiClient";
+    import { Effect } from "effect";
     import {
         availablePermissionRanks,
         type AvailablePermissionRanks,
@@ -258,7 +264,7 @@ const t = useTranslations(lang, '@studiocms/dashboard:user-mngmt-sidebar');
                     },
                 }),
             ),
-            Effect.catchTags(dashboardSharedCatchTags),
+            Effect.catch((err) => Effect.succeed({ ok: false, error: err.message })),
             Effect.runPromise,
         );
 
@@ -322,7 +328,7 @@ const t = useTranslations(lang, '@studiocms/dashboard:user-mngmt-sidebar');
                     },
                 }),
             ),
-            Effect.catchTags(dashboardSharedCatchTags),
+            Effect.catch((err) => Effect.succeed({ ok: false, error: err.message })),
             Effect.runPromise,
         );
 
@@ -346,9 +352,9 @@ const t = useTranslations(lang, '@studiocms/dashboard:user-mngmt-sidebar');
 <script>
     import DOMPurify from "dompurify";
     import Fuse from "fuse.js";
-    import { sdkClient } from "studiocms:client/apiClients";
+    import { sdkClient } from "../../../scripts/apiClient";
     import * as Effect from "effect/Effect";
-    import type { CombinedUserData } from "studiocms:sdk/types";
+    import type { CombinedUserData } from "@withstudiocms/sdk/types";
 
     type Users = Pick<
         CombinedUserData,
