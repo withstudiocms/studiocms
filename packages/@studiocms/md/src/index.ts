@@ -26,13 +26,13 @@ export function internalMarkdownIntegration(options: MarkdownSchemaOptions = {})
 	const internalRenderer = resolve('./lib/markdown-prerender.js');
 
 	// Resolve the options and set defaults if not provided
-	const parseResult = Schema.decodeEither(MarkdownOptionsSchema)(options);
+	const parseResult = Schema.decodeResult(MarkdownOptionsSchema)(options);
 	/* v8 ignore start */
-	if (parseResult._tag === 'Left') {
-		throw new Error(`Invalid markdown options: ${parseResult.left.message}`);
+	if (parseResult._tag === 'Failure') {
+		throw new Error(`Invalid markdown options: ${parseResult.failure.message}`);
 	}
 	/* v8 ignore stop */
-	const resolvedOptions = parseResult.right;
+	const resolvedOptions = parseResult.success;
 
 	// Define the resolved Callout Theme
 	let resolvedCalloutTheme: string | undefined;
@@ -99,13 +99,13 @@ export function internalMarkdownIntegration(options: MarkdownSchemaOptions = {})
  */
 export function studiocmsMD(options: MarkdownSchemaOptions = {}): StudioCMSPluginDef {
 	// Resolve the options and set defaults if not provided
-	const parseResult = Schema.decodeEither(MarkdownOptionsSchema)(options);
+	const parseResult = Schema.decodeResult(MarkdownOptionsSchema)(options);
 	/* v8 ignore start */
-	if (parseResult._tag === 'Left') {
-		throw new Error(`Invalid markdown options: ${parseResult.left.message}`);
+	if (parseResult._tag === 'Failure') {
+		throw new Error(`Invalid markdown options: ${parseResult.failure.message}`);
 	}
 	/* v8 ignore stop */
-	const resolvedOptions = parseResult.right;
+	const resolvedOptions = parseResult.success;
 	/**
 	 * Defines the configuration for the Markdown page type in StudioCMS.
 	 *

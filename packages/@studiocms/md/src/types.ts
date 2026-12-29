@@ -1,4 +1,4 @@
-import { Schema } from 'effect';
+import { Effect, Schema } from 'effect';
 import { SanitizeOptionsSchema } from 'studiocms/schemas';
 
 /**
@@ -15,51 +15,42 @@ const FalseOnlyBoolean = Schema.declare((input: unknown): input is false => inpu
 });
 
 /**
- * Schema for Markdown options specific to the StudioCMS flavor, extending the base Markdown options schema.
+ * Schema for StudioCMS specific Markdown options, including callouts, auto-linking of headings, and Discord subtext.
  */
-export class StudioCMSMarkdownOptionsSchema extends Schema.Class<StudioCMSMarkdownOptionsSchema>(
-	'StudioCMSMarkdownOptionsSchema'
-)(
-	{
-		sanitize: Schema.optionalWith(SanitizeOptionsSchema, {
-			default: () => ({}),
-		}).annotations({
+export const StudioCMSMarkdownOptionsSchema = Schema.Struct({
+	sanitize: SanitizeOptionsSchema,
+	callouts: Schema.Union([FalseOnlyBoolean, Schema.Literals(['github', 'obsidian', 'vitepress'])])
+		.annotate({
 			description:
-				'Sanitization options for Markdown content, validated against `SanitizeOptionsSchema`.',
-		}),
-		callouts: Schema.optionalWith(
-			Schema.Union(FalseOnlyBoolean, Schema.Literal('github', 'obsidian', 'vitepress')),
-			{
-				default: () => 'obsidian',
-			}
-		).annotations({
-			description:
-				'Optional callouts style, can be set to "github", "obsidian", "vitepress", or false. This property allows users to choose a specific callout theme for Markdown content.',
-		}),
-		autoLinkHeadings: Schema.optionalWith(Schema.Boolean, {
-			default: () => true,
-		}).annotations({
-			description:
-				'Optionally enables automatic linking of headings, defaults to true. This property allows users to automatically create links for headings in Markdown content.',
-		}),
-		discordSubtext: Schema.optionalWith(Schema.Boolean, {
-			default: () => true,
-		}).annotations({
-			description:
-				'Optionally enables Discord subtext, defaults to true. This property allows users to include Discord-style subtext in Markdown content.',
-		}),
-	},
-	{
-		title: 'StudioCMSMarkdownOptionsSchema',
-		identifier: 'StudioCMSMarkdownOptionsSchema',
-		description: 'Schema for Markdown options specific to the StudioCMS flavor.',
-	}
-) {}
+				'Callouts style for Markdown content, can be set to "github", "obsidian", "vitepress", or false.',
+		})
+		.pipe(
+			Schema.withDecodingDefault(Effect.succeed('obsidian')),
+			Schema.withConstructorDefault(Effect.succeed('obsidian' as const))
+		),
+	autoLinkHeadings: Schema.Boolean.pipe(
+		Schema.withDecodingDefault(Effect.succeed(true)),
+		Schema.withConstructorDefault(Effect.succeed(true))
+	).annotate({
+		description: 'Optionally enables automatic linking of headings, defaults to true.',
+	}),
+	discordSubtext: Schema.Boolean.pipe(
+		Schema.withDecodingDefault(Effect.succeed(true)),
+		Schema.withConstructorDefault(Effect.succeed(true))
+	).annotate({
+		description: 'Optionally enables Discord subtext, defaults to true.',
+	}),
+}).annotate({
+	description:
+		'Schema for Markdown options specific to the StudioCMS flavor, including callouts, auto-linking of headings, and Discord subtext.',
+	title: 'StudioCMSMarkdownOptionsSchema',
+	identifier: 'StudioCMSMarkdownOptionsSchema',
+});
 
 /**
  * Union schema for Markdown options, allowing for either Astro or StudioCMS specific configurations. This schema is used to validate the options provided for Markdown support in StudioCMS.
  */
-export const MarkdownOptionsSchema = StudioCMSMarkdownOptionsSchema.annotations({
+export const MarkdownOptionsSchema = StudioCMSMarkdownOptionsSchema.annotate({
 	title: 'MarkdownOptionsSchema',
 	identifier: 'MarkdownOptionsSchema',
 	description:
