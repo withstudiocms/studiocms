@@ -1,5 +1,6 @@
 ---
 "create-studiocms": minor
+"@studiocms/upgrade": minor
 ---
 
 Refactor and migrate to Effect v4

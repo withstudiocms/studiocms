@@ -1,6 +1,6 @@
 import { pathToFileURL } from 'node:url';
-import type { Task } from '@withstudiocms/effect/clack';
 import { Data, Effect } from 'effect';
+import type { Task } from 'effectify/clack';
 import { type DetectResult, detect } from 'package-manager-detector';
 
 /**
