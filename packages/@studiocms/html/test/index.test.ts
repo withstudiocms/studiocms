@@ -1,3 +1,4 @@
+import { defaultSanitizeOptions } from '@withstudiocms/component-registry';
 import * as allure from 'allure-js-commons';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { studiocmsHTML } from '../src/index.js';
@@ -167,7 +168,7 @@ describe(parentSuiteName, () => {
 			integrationArg.hooks['astro:config:done']();
 			expect(shared.htmlConfig).toBeDefined();
 			expect(shared.htmlConfig).toEqual({
-				sanitize: {},
+				sanitize: defaultSanitizeOptions,
 			});
 		});
 

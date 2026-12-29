@@ -30,11 +30,11 @@ export function studiocmsHTML(options: HTMLSchemaOptions = {}): StudioCMSPluginD
 	const packageIdentifier = '@studiocms/html';
 
 	// Resolve the options and set defaults if not provided
-	const parseResult = Schema.decodeEither(HTMLSchema)(options);
-	if (parseResult._tag === 'Left') {
-		throw new Error(`Invalid HTML options: ${parseResult.left.message}`);
+	const parseResult = Schema.decodeResult(HTMLSchema)(options);
+	if (parseResult._tag === 'Failure') {
+		throw new Error(`Invalid HTML options: ${parseResult.failure.message}`);
 	}
-	const resolvedOptions = parseResult.right;
+	const resolvedOptions = parseResult.success;
 
 	// Return the plugin configuration
 	return definePlugin({

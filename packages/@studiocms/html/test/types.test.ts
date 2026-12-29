@@ -1,3 +1,4 @@
+import { defaultSanitizeOptions } from '@withstudiocms/component-registry';
 import * as allure from 'allure-js-commons';
 import { Schema } from 'effect';
 import { describe, expect, test } from 'vitest';
@@ -11,7 +12,7 @@ describe(parentSuiteName, () => {
 		{
 			options: {},
 			expected: {
-				sanitize: {},
+				sanitize: defaultSanitizeOptions,
 				// Note: The default value for sanitize is an empty object, so we expect it to be present in the resulting data.
 			},
 		},
@@ -43,14 +44,15 @@ describe(parentSuiteName, () => {
 			await allure.tags(...sharedTags);
 
 			await allure.step(`Validating options: ${JSON.stringify(options)}`, async (ctx) => {
-				const result = Schema.decodeUnknownEither(HTMLSchema)(options);
+				const result = Schema.decodeUnknownResult(HTMLSchema)(options);
 
 				await ctx.parameter('inputOptions', JSON.stringify(options, null, 2));
 
-				expect(result._tag).toBe('Right');
-				if (result._tag === 'Right') {
-					expect(result.right).toEqual(expected);
-					await ctx.parameter('validatedData', JSON.stringify(result.right, null, 2));
+				expect(result._tag).toBe('Success');
+				if (result._tag === 'Success') {
+					expect(result.success).toEqual(expected);
+					expect(result.success).toMatchSnapshot();
+					await ctx.parameter('validatedData', JSON.stringify(result.success, null, 2));
 				}
 			});
 		});
@@ -71,13 +73,14 @@ describe(parentSuiteName, () => {
 			await allure.tags(...sharedTags);
 
 			await allure.step(`Validating invalid options: ${JSON.stringify(options)}`, async (ctx) => {
-				const result = Schema.decodeUnknownEither(HTMLSchema)(options);
+				const result = Schema.decodeUnknownResult(HTMLSchema)(options);
 
 				await ctx.parameter('inputOptions', JSON.stringify(options, null, 2));
 
-				expect(result._tag).toBe('Left');
-				if (result._tag === 'Left') {
-					await ctx.parameter('errors', JSON.stringify(result.left, null, 2));
+				expect(result._tag).toBe('Failure');
+				if (result._tag === 'Failure') {
+					expect(result.failure).toMatchSnapshot();
+					await ctx.parameter('errors', JSON.stringify(result.failure, null, 2));
 				}
 			});
 		});
@@ -87,7 +90,7 @@ describe(parentSuiteName, () => {
 		{
 			options: {},
 			expected: {
-				sanitize: {},
+				sanitize: defaultSanitizeOptions,
 				// Note: The default value for sanitize is an empty object, so we expect it to be present in the resulting data.
 			},
 		},
@@ -101,14 +104,15 @@ describe(parentSuiteName, () => {
 			await allure.step(
 				`Checking default values for options: ${JSON.stringify(options)}`,
 				async (ctx) => {
-					const result = Schema.decodeUnknownEither(HTMLSchema)(options);
+					const result = Schema.decodeUnknownResult(HTMLSchema)(options);
 
 					await ctx.parameter('inputOptions', JSON.stringify(options, null, 2));
 
-					expect(result._tag).toBe('Right');
-					if (result._tag === 'Right') {
-						expect(result.right).toEqual(expected);
-						await ctx.parameter('resultingData', JSON.stringify(result.right, null, 2));
+					expect(result._tag).toBe('Success');
+					if (result._tag === 'Success') {
+						expect(result.success).toEqual(expected);
+						expect(result.success).toMatchSnapshot();
+						await ctx.parameter('resultingData', JSON.stringify(result.success, null, 2));
 					}
 				}
 			);

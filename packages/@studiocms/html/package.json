@@ -37,7 +37,10 @@
   },
   "sideEffects": false,
   "files": [
-    "dist"
+    "dist",
+		"LICENSE",
+		"CHANGELOG.md",
+		"README.md"
   ],
   "scripts": {
     "build": "tsdown --config tsdown.config.ts --clean",
@@ -73,6 +76,7 @@
   },
   "devDependencies": {
     "@withstudiocms/internal_helpers": "workspace:^",
+    "@withstudiocms/component-registry": "workspace:^",
     "@types/codemirror": "5.60.16",
     "@types/node": "catalog:",
     "astro": "catalog:studiocms-peerlock",

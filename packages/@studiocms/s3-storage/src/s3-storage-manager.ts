@@ -24,54 +24,32 @@ const s3SafeNameRegex = /^[a-zA-Z0-9._-]+(?:\/[a-zA-Z0-9._-]+)*$/;
  *
  * Builds and configures the S3 client using environment variables.
  */
-const s3ClientBuilder = Effect.gen(function* () {
-	// Extract configuration values from environment variables
-	const [
-		// With default values for optional config
-		region,
-		endpoint,
-		forcePathStyle,
-		provider,
-
-		// Redacted config values
-		accessKeyId,
-		secretAccessKey,
-
-		// Required config values
-		bucketName,
-		publicEndpoint,
-	] = yield* Effect.all([
-		Config.withDefault(Config.string('REGION'), 'auto'),
-		Config.withDefault(Config.string('ENDPOINT'), undefined),
-		Config.withDefault(Config.boolean('FORCE_PATH_STYLE'), false),
-		Config.withDefault(Config.string('PROVIDER'), 'Unknown'),
-		Config.redacted('ACCESS_KEY_ID'),
-		Config.redacted('SECRET_ACCESS_KEY'),
-		Config.string('BUCKET_NAME'),
-		Config.string('PUBLIC_ENDPOINT'),
-	]);
-
-	// Create S3 client Credentials configuration
-	const credentials = {
-		accessKeyId: Redacted.value(accessKeyId),
-		secretAccessKey: Redacted.value(secretAccessKey),
-	};
-
-	// Initialize S3 Client
-	const client = new S3Client({
-		region,
-		endpoint,
-		credentials,
-		forcePathStyle,
-	});
-
-	return {
-		client,
-		bucketName,
-		publicEndpoint,
-		provider,
-	};
-}).pipe(Effect.withConfigProvider(ConfigProvider.fromEnv().pipe(ConfigProvider.nested('CMS_S3'))));
+const s3ClientBuilder = () =>
+	Effect.all({
+		provider: Config.withDefault(Config.String('PROVIDER'), 'Unknown'),
+		bucketName: Config.String('BUCKET_NAME'),
+		publicEndpoint: Config.String('PUBLIC_ENDPOINT'),
+		s3Config: Config.all({
+			region: Config.withDefault(Config.String('REGION'), 'auto'),
+			endpoint: Config.withDefault(Config.String('ENDPOINT'), undefined),
+			forcePathStyle: Config.withDefault(Config.Boolean('FORCE_PATH_STYLE'), false),
+			credentials: Config.all({
+				accessKeyId: Config.Redacted('ACCESS_KEY_ID').pipe(Config.map(Redacted.value)),
+				secretAccessKey: Config.Redacted('SECRET_ACCESS_KEY').pipe(Config.map(Redacted.value)),
+			}),
+		}),
+	}).pipe(
+		Effect.map(({ provider, bucketName, publicEndpoint, s3Config }) => ({
+			client: new S3Client(s3Config),
+			bucketName,
+			publicEndpoint,
+			provider,
+		})),
+		Effect.provide(
+			ConfigProvider.layer(ConfigProvider.fromEnv().pipe(ConfigProvider.nested('CMS_S3')))
+		),
+		Effect.runPromise
+	);
 
 /**
  * S3 Client Interface
@@ -95,7 +73,7 @@ let s3ClientInterface: S3ClientInterface | null = null;
  */
 const getS3Client = async (): Promise<S3ClientInterface> => {
 	if (!s3ClientInterface) {
-		s3ClientInterface = await Effect.runPromise(s3ClientBuilder);
+		s3ClientInterface = await s3ClientBuilder();
 	}
 	return s3ClientInterface;
 };

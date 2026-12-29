@@ -1,0 +1,168 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`@studiocms/html Tests > Default Values Test #1 1`] = `
+{
+  "sanitize": {
+    "allowComponents": true,
+    "allowCustomElements": true,
+    "dropAttributes": {
+      "onblur": [
+        "*",
+      ],
+      "onclick": [
+        "*",
+      ],
+      "oncontextmenu": [
+        "*",
+      ],
+      "ondblclick": [
+        "*",
+      ],
+      "onerror": [
+        "*",
+      ],
+      "onfocus": [
+        "*",
+      ],
+      "onkeydown": [
+        "*",
+      ],
+      "onkeyup": [
+        "*",
+      ],
+      "onload": [
+        "*",
+      ],
+      "onmousedown": [
+        "*",
+      ],
+      "onmouseenter": [
+        "*",
+      ],
+      "onmouseleave": [
+        "*",
+      ],
+      "onmouseout": [
+        "*",
+      ],
+      "onmouseover": [
+        "*",
+      ],
+      "onmouseup": [
+        "*",
+      ],
+      "onscroll": [
+        "*",
+      ],
+    },
+    "dropElements": [
+      "script",
+      "iframe",
+      "frame",
+      "frameset",
+      "object",
+      "embed",
+      "applet",
+      "noscript",
+      "noembed",
+      "noframes",
+    ],
+  },
+}
+`;
+
+exports[`@studiocms/html Tests > Schema Invalid Input Test #1 1`] = `[SchemaError: Expected HTMLSchemaBase]`;
+
+exports[`@studiocms/html Tests > Schema Invalid Input Test #2 1`] = `[SchemaError: Expected HTMLSchemaBase]`;
+
+exports[`@studiocms/html Tests > Schema Validation Test #1 1`] = `
+{
+  "sanitize": {
+    "allowComponents": true,
+    "allowCustomElements": true,
+    "dropAttributes": {
+      "onblur": [
+        "*",
+      ],
+      "onclick": [
+        "*",
+      ],
+      "oncontextmenu": [
+        "*",
+      ],
+      "ondblclick": [
+        "*",
+      ],
+      "onerror": [
+        "*",
+      ],
+      "onfocus": [
+        "*",
+      ],
+      "onkeydown": [
+        "*",
+      ],
+      "onkeyup": [
+        "*",
+      ],
+      "onload": [
+        "*",
+      ],
+      "onmousedown": [
+        "*",
+      ],
+      "onmouseenter": [
+        "*",
+      ],
+      "onmouseleave": [
+        "*",
+      ],
+      "onmouseout": [
+        "*",
+      ],
+      "onmouseover": [
+        "*",
+      ],
+      "onmouseup": [
+        "*",
+      ],
+      "onscroll": [
+        "*",
+      ],
+    },
+    "dropElements": [
+      "script",
+      "iframe",
+      "frame",
+      "frameset",
+      "object",
+      "embed",
+      "applet",
+      "noscript",
+      "noembed",
+      "noframes",
+    ],
+  },
+}
+`;
+
+exports[`@studiocms/html Tests > Schema Validation Test #2 1`] = `
+{
+  "sanitize": {
+    "allowAttributes": {
+      "p": [
+        "class",
+        "id",
+      ],
+      "strong": [
+        "class",
+      ],
+    },
+    "allowElements": [
+      "p",
+      "br",
+      "strong",
+    ],
+  },
+}
+`;
