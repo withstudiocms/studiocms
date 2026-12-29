@@ -51,7 +51,7 @@ const cliDeps = Layer.mergeAll(
  * Creates the CLI program that can be executed with the appropriate Node.js version check
  */
 const cliLive = Command.run(command, {
-	version: `v${pkgJson.version}`,
+	version: pkgJson.version,
 });
 
 /**

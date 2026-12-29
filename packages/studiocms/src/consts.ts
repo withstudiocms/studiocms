@@ -42,7 +42,7 @@ export const PluginOAuthAliases = oAuthPlugins.map(
  * The following are the known oauth specifiers that have their subpath preserved in the generated import.
  */
 export const PluginOAuthSpecifiers = new Set<string>(
-	oAuthPlugins.map(([, specifier]) => specifier)
+	PluginOAuthAliases.map(([, specifier]) => specifier)
 );
 
 /**

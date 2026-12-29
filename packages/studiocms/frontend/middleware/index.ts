@@ -162,7 +162,7 @@ export const onRequest = defineMiddlewareRouter([
 								latestVersion,
 							})
 						),
-						Effect.andThen(Effect.succeed(next()))
+						Effect.andThen(Effect.promise(() => next()))
 					)
 				),
 				Effect.provide(SDKCoreLayer)
@@ -194,7 +194,7 @@ export const onRequest = defineMiddlewareRouter([
 						)
 					)
 				),
-				Effect.andThen(Effect.succeed(next())),
+				Effect.andThen(Effect.promise(() => next())),
 				Effect.provide([authKitLive, verifyEmailLive])
 			)
 		),
@@ -250,7 +250,7 @@ export const onRequest = defineMiddlewareRouter([
 											context.redirect(StudioCMSRoutes.authLinks.loginURL)
 										).pipe(
 											Effect.flatMap(({ permissionLevel }) =>
-												levels.indexOf(permissionLevel) < levels.indexOf(requiredRole)
+												levels.indexOf(requiredRole) < levels.indexOf(permissionLevel)
 													? Effect.logDebug('User has required permissions, allowing access').pipe(
 															Effect.andThen(Effect.succeed(okResponse()))
 														)
@@ -270,6 +270,7 @@ export const onRequest = defineMiddlewareRouter([
 						)
 					),
 					Effect.provide([authKitLive, LogLevelLive]),
+					Effect.catchTag('ContinueEarly', (error) => Effect.succeed(error.okResponse)),
 					Effect.catch(
 						(cause) => new MiddlewareError({ message: 'Failed to get user data', cause })
 					)
@@ -293,7 +294,7 @@ export const onRequest = defineMiddlewareRouter([
 						editorCSRFToken: csrfToken,
 					})
 				),
-				Effect.andThen(Effect.succeed(next()))
+				Effect.andThen(Effect.promise(() => next()))
 			)
 		),
 	},

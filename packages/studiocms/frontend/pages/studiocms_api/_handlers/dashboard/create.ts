@@ -73,7 +73,9 @@ const validateBaseUserFields = (payload: (typeof CreateUserBaseSchema)['Type']) 
 							? Effect.fail(new DashboardAPIError({ error: result.error.message }))
 							: Effect.succeed(result)
 					),
-					Effect.flatMap((result) => sdk.AUTH.user.searchUsersForUsernameOrEmail(result.data)),
+					Effect.flatMap((result) =>
+						sdk.AUTH.user.searchUsersForUsernameOrEmail(undefined, result.data)
+					),
 					Effect.flatMap(({ emailSearch, usernameSearch }) =>
 						emailSearch.length > 0
 							? Effect.fail(new DashboardAPIError({ error: 'Email already in use' }))
@@ -270,36 +272,41 @@ export const createHandlers = HttpApiBuilder.group(
 					isDashboardApiEnabled,
 					isDashboardInDemoMode,
 				]).pipe(
-					Effect.flatMap(([sdk, notifier, { displayname, email, rank, username }, ctx]) =>
-						hasSiteConfig(ctx).pipe(
-							Effect.flatMap((siteConfig) =>
-								sdk.AUTH.user
-									.create(
-										{
-											username: username,
-											email: email,
-											name: displayname,
-											emailVerified: false,
-											id: crypto.randomUUID(),
-											createdAt: new Date().toISOString(),
-											updatedAt: new Date().toISOString(),
-										},
-										rank
-									)
-									.pipe(
-										Effect.flatMap(({ id }) => sdk.resetTokenBucket.new(id)),
-										Effect.map(generateResetLink),
-										Effect.tap(() => notifier.sendAdminNotification('new_user', username)),
-										Effect.flatMap(hasMailerEnabled(siteConfig)),
-										Effect.flatMap((resetLink) =>
-											testMailer.pipe(
-												Effect.andThen(renderUserInviteTemplate(siteConfig, resetLink)),
-												Effect.flatMap(sendUserInviteEmail(email, siteConfig))
-											)
+					Effect.flatMap(
+						([sdk, notifier, { displayname, email, rank, username }, ctx, adminData]) =>
+							doesCallerHavePermission(adminData)(rank).pipe(
+								Effect.andThen(
+									hasSiteConfig(ctx).pipe(
+										Effect.flatMap((siteConfig) =>
+											sdk.AUTH.user
+												.create(
+													{
+														username: username,
+														email: email,
+														name: displayname,
+														emailVerified: false,
+														id: crypto.randomUUID(),
+														createdAt: new Date().toISOString(),
+														updatedAt: new Date().toISOString(),
+													},
+													rank
+												)
+												.pipe(
+													Effect.flatMap(({ id }) => sdk.resetTokenBucket.new(id)),
+													Effect.map(generateResetLink),
+													Effect.tap(() => notifier.sendAdminNotification('new_user', username)),
+													Effect.flatMap(hasMailerEnabled(siteConfig)),
+													Effect.flatMap((resetLink) =>
+														testMailer.pipe(
+															Effect.andThen(renderUserInviteTemplate(siteConfig, resetLink)),
+															Effect.flatMap(sendUserInviteEmail(email, siteConfig))
+														)
+													)
+												)
 										)
 									)
+								)
 							)
-						)
 					),
 					Effect.andThen(Effect.succeed({ message: 'User invite link sent successfully' })),
 					Effect.catchTag('NoMailerEnabled', ({ resetLink }) =>

@@ -367,7 +367,7 @@ export const studiocms = defineIntegration({
 								export default augmentTranslations;
 							`,
 							'studiocms:i18n/plugins': dynamicVirtual(['./virtuals/i18n/plugin.js']),
-							'studiocms:sdk': dynamicVirtual(['./virtuals/sdk/index.js']),
+							'studiocms:sdk': dynamicVirtual(['./virtuals/services/sdk.js']),
 							'studiocms:debug-info': `export const debugInfo = ${JSON.stringify(debugOutput)};export default debugInfo;`,
 							'studiocms:client-scripts/StorageFileBrowser': ambientScripts([
 								'./virtuals/scripts/StorageFileBrowser.js',

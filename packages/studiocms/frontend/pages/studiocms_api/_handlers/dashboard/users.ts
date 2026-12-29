@@ -69,7 +69,7 @@ const permissionCheck =
 const isEditingSelfOrIsAdmin =
 	(id: string) =>
 	(editingUser: LocalsSessionData): Effect.Effect<void, DashboardAPIError, never> =>
-		id !== editingUser.user?.id || !editingUser.userPermissionLevel.isAdmin
+		id !== editingUser.user?.id && !editingUser.userPermissionLevel.isAdmin
 			? Effect.fail(
 					new DashboardAPIError({
 						error: "Cannot cannot modify another user's notification preferences",
@@ -136,11 +136,11 @@ const isTargetValid =
 		).pipe(
 			Effect.andThen(
 				// biome-ignore lint/style/noNonNullAssertion: this is already validated
-				validateCondition(adminUser.user!.id === userId, 'You cannot delete your own account.')
+				validateCondition(adminUser.user!.id !== userId, 'You cannot delete your own account.')
 			),
 			Effect.andThen(
 				validateCondition(
-					availablePermissionRanks.indexOf(adminUser.permissionLevel) <=
+					availablePermissionRanks.indexOf(adminUser.permissionLevel) >=
 						availablePermissionRanks.indexOf(targetUser.permissionsData?.rank || 'unknown'),
 					'You do not have permission to delete this user.'
 				)

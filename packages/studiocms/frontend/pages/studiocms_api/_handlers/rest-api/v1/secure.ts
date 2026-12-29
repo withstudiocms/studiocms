@@ -60,7 +60,7 @@ const isAuthorized = (
 ): Effect.Effect<RestAPIUser, RestAPIError, CurrentRestAPIUser> =>
 	CurrentRestAPIUser.pipe(
 		Effect.flatMap((user) =>
-			rankCheckList[user.rank].includes(requiredRank)
+			rankCheckList[requiredRank].includes(user.rank)
 				? Effect.succeed(user)
 				: Effect.fail(new RestAPIError({ error: 'Insufficient permission' }))
 		)
@@ -192,7 +192,9 @@ const validateCreateUserFields = (payload: (typeof RestUsersIndexJSONData)['Type
 							? Effect.fail(new RestAPIError({ error: result.error.message }))
 							: Effect.succeed(result)
 					),
-					Effect.flatMap((result) => sdk.AUTH.user.searchUsersForUsernameOrEmail(result.data)),
+					Effect.flatMap((result) =>
+						sdk.AUTH.user.searchUsersForUsernameOrEmail(undefined, result.data)
+					),
 					Effect.flatMap(({ emailSearch, usernameSearch }) =>
 						emailSearch.length > 0
 							? Effect.fail(new RestAPIError({ error: 'Email already in use' }))
@@ -313,7 +315,7 @@ const doesFolderHaveChildren = (id: string) =>
 				})(),
 				pages: sdk.dbService.withDecoder({
 					decoder: Schema.Array(StudioCMSPageData.Select),
-					callbackFn: (client, id) =>
+					callbackFn: (client) =>
 						client((db) =>
 							db
 								.selectFrom('StudioCMSPageData')
@@ -833,7 +835,7 @@ export const secureHandlers = HttpApiBuilder.group(StudioCMSRestApiV1Spec, 'rest
 						if (author && page.authorId !== author) return false;
 						if (draft !== undefined && page.draft !== draft) return false;
 						if (parentFolder && page.parentFolder !== parentFolder) return false;
-						if (published !== undefined && !page.draft === published) return false;
+						if (published !== undefined && page.draft === published) return false;
 						if (slug && page.slug !== slug) return false;
 						if (title && !page.title.includes(title)) return false;
 						return true;
