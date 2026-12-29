@@ -1,13 +1,12 @@
+import { Struct } from 'effect';
 import * as Schema from 'effect/Schema';
 
 /**
  * Plugin Translations Schema
  */
-export const TranslationsJSONSchema = Schema.mutable(
-	Schema.Record({
-		key: Schema.String,
-		value: Schema.String,
-	})
+export const TranslationsJSONSchema = Schema.Record(
+	Schema.String,
+	Schema.mutableKey(Schema.String)
 );
 
 /**
@@ -18,11 +17,9 @@ export type TranslationsJSON = typeof TranslationsJSONSchema.Type;
 /**
  * Schema for the components translations JSON object.
  */
-export const ComponentsJSONSchema = Schema.mutable(
-	Schema.Record({
-		key: Schema.String,
-		value: TranslationsJSONSchema,
-	})
+export const ComponentsJSONSchema = Schema.Record(
+	Schema.String,
+	Schema.mutableKey(TranslationsJSONSchema)
 );
 
 /**
@@ -33,11 +30,9 @@ export type ComponentsJSON = typeof ComponentsJSONSchema.Type;
 /**
  * Schema for the plugin translations collection.
  */
-export const PluginTranslationsSchema = Schema.mutable(
-	Schema.Record({
-		key: Schema.String,
-		value: ComponentsJSONSchema,
-	})
+export const PluginTranslationsSchema = Schema.Record(
+	Schema.String,
+	Schema.mutableKey(ComponentsJSONSchema)
 );
 
 /**
@@ -48,11 +43,9 @@ export type PluginTranslations = typeof PluginTranslationsSchema.Type;
 /**
  * Schema for a collection of plugin translations.
  */
-export const PluginTranslationCollectionSchema = Schema.mutable(
-	Schema.Record({
-		key: Schema.String,
-		value: PluginTranslationsSchema,
-	})
+export const PluginTranslationCollectionSchema = Schema.Record(
+	Schema.String,
+	Schema.mutableKey(PluginTranslationsSchema)
 );
 
 /**
@@ -63,11 +56,9 @@ export type PluginTranslationCollection = typeof PluginTranslationCollectionSche
 /**
  * Schema for the plugin augments translations JSON object.
  */
-export const AugmentsJSONSchema = Schema.mutable(
-	Schema.Struct({
-		augments: TranslationsJSONSchema,
-	})
-);
+export const AugmentsJSONSchema = Schema.Struct({
+	augments: TranslationsJSONSchema,
+}).mapFields(Struct.map(Schema.mutableKey));
 
 /**
  * Type for the plugin augments translations JSON object.
@@ -90,11 +81,9 @@ export type AugmentsJSON = typeof AugmentsJSONSchema.Type;
  *  }
  * }
  */
-export const PluginAugmentsTranslationCollectionSchema = Schema.mutable(
-	Schema.Record({
-		key: Schema.String,
-		value: AugmentsJSONSchema,
-	})
+export const PluginAugmentsTranslationCollectionSchema = Schema.Record(
+	Schema.String,
+	Schema.mutableKey(AugmentsJSONSchema)
 );
 
 /**

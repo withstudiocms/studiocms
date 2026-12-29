@@ -1,17 +1,13 @@
-import { icons as circleFlags } from '@iconify-json/circle-flags';
-import { icons as flatColorIcons } from '@iconify-json/flat-color-icons';
-import { icons as simpleIcons } from '@iconify-json/simple-icons';
-import studiocmsUi from '@studiocms/ui';
-import type { AstroIntegration, AstroIntegrationLogger } from 'astro';
+import type { APIContext, AstroIntegration, AstroIntegrationLogger } from 'astro';
 import { Schema } from 'effect';
 import {
-	type SCMSAuthServiceFnOpts,
-	type SCMSDashboardAugmentFnOpts,
-	type SCMSDashboardFnOpts,
-	type SCMSFrontendFnOpts,
-	type SCMSImageServiceFnOpts,
-	type SCMSRenderingFnOpts,
-	type SCMSSiteMapFnOpts,
+	type Augment,
+	type SetAuthService,
+	type SetDashboard,
+	type SetFrontend,
+	type SetImageService,
+	type SetRendering,
+	type SetSitemap,
 	type StudioCMSPlugin,
 	type StudioCMSPluginDef,
 	StudioCMSPluginSchema,
@@ -28,27 +24,19 @@ import type { PluginRenderer } from './types.js';
  *
  * @returns A configured instance of the StudioCMS UI plugin for testing purposes.
  */
-export const TestStudioCmsUiInstance = () =>
-	studiocmsUi({
-		noInjectCSS: true,
-		icons: {
-			flatcoloricons: flatColorIcons,
-			simpleicons: simpleIcons,
-			'lang-flags': circleFlags,
-		},
-	});
+export { TestStudioCmsUiInstance } from './test-ui-instance.js';
 
 type HookRun<T> = { hasHook: boolean; hookResults: T };
 export interface PluginHookResults {
 	astroConfig: HookRun<{ integrations: AstroIntegration[] }>;
 	studiocmsConfig: HookRun<{
-		authService: Partial<SCMSAuthServiceFnOpts>;
-		dashboard: Partial<SCMSDashboardFnOpts>;
-		dashboardAugments: Partial<SCMSDashboardAugmentFnOpts>;
-		frontend: Partial<SCMSFrontendFnOpts>;
-		imageService: Partial<SCMSImageServiceFnOpts>;
-		rendering: Partial<SCMSRenderingFnOpts>;
-		sitemap: Partial<SCMSSiteMapFnOpts>;
+		authService: Partial<SetAuthService>;
+		dashboard: Partial<SetDashboard>;
+		dashboardAugments: Partial<Augment>;
+		frontend: Partial<SetFrontend>;
+		imageService: Partial<SetImageService>;
+		rendering: Partial<SetRendering>;
+		sitemap: Partial<SetSitemap>;
 	}>;
 }
 
@@ -152,21 +140,21 @@ export class StudioCMSPluginTester {
 	 * configuration values set by a plugin's `studiocms:config:setup` hook.
 	 */
 	public async runStudioCMSConfigHook(): Promise<{
-		authService: Partial<SCMSAuthServiceFnOpts>;
-		dashboard: Partial<SCMSDashboardFnOpts>;
-		dashboardAugments: Partial<SCMSDashboardAugmentFnOpts>;
-		frontend: Partial<SCMSFrontendFnOpts>;
-		imageService: Partial<SCMSImageServiceFnOpts>;
-		rendering: Partial<SCMSRenderingFnOpts>;
-		sitemap: Partial<SCMSSiteMapFnOpts>;
+		authService: Partial<SetAuthService>;
+		dashboard: Partial<SetDashboard>;
+		dashboardAugments: Partial<Augment>;
+		frontend: Partial<SetFrontend>;
+		imageService: Partial<SetImageService>;
+		rendering: Partial<SetRendering>;
+		sitemap: Partial<SetSitemap>;
 	}> {
-		const authService: Partial<SCMSAuthServiceFnOpts> = {};
-		const dashboard: Partial<SCMSDashboardFnOpts> = {};
-		const dashboardAugments: Partial<SCMSDashboardAugmentFnOpts> = {};
-		const frontend: Partial<SCMSFrontendFnOpts> = {};
-		const imageService: Partial<SCMSImageServiceFnOpts> = {};
-		const rendering: Partial<SCMSRenderingFnOpts> = {};
-		const sitemap: Partial<SCMSSiteMapFnOpts> = {};
+		const authService: Partial<SetAuthService> = {};
+		const dashboard: Partial<SetDashboard> = {};
+		const dashboardAugments: Partial<Augment> = {};
+		const frontend: Partial<SetFrontend> = {};
+		const imageService: Partial<SetImageService> = {};
+		const rendering: Partial<SetRendering> = {};
+		const sitemap: Partial<SetSitemap> = {};
 
 		const hooks = this.plugin.hooks;
 
@@ -321,7 +309,7 @@ export class StudioCMSPluginTester {
 	 *
 	 * @returns A promise that resolves to the rendering configuration results defined by the plugin.
 	 */
-	private async getRenderingHookResults(): Promise<Partial<SCMSRenderingFnOpts>> {
+	private async getRenderingHookResults(): Promise<Partial<SetRendering>> {
 		const hookResults = await this.runStudioCMSConfigHook();
 		return hookResults.rendering;
 	}
@@ -331,7 +319,7 @@ export class StudioCMSPluginTester {
 	 *
 	 * @returns A promise that resolves to an array of page types defined in the plugin's rendering configuration.
 	 */
-	private async getPluginPageTypes(): Promise<NonNullable<SCMSRenderingFnOpts['pageTypes']>> {
+	private async getPluginPageTypes(): Promise<NonNullable<SetRendering['pageTypes']>> {
 		const hookResults = await this.getRenderingHookResults();
 		return hookResults.pageTypes || [];
 	}
@@ -373,7 +361,7 @@ export class StudioCMSPluginTester {
 	 *
 	 * @returns A promise that resolves to the renderer augments if found, or null if not defined.
 	 */
-	public async getPluginRendererAugments(): Promise<SCMSRenderingFnOpts['augments'] | null> {
+	public async getPluginRendererAugments(): Promise<SetRendering['augments'] | null> {
 		// Get the rendering configuration results
 		const results = await this.getRenderingHookResults();
 		const augments = results.augments;
@@ -384,3 +372,41 @@ export class StudioCMSPluginTester {
 		return augments;
 	}
 }
+
+/**
+ * Mocks the Astro locals for testing purposes.
+ *
+ * @returns An object representing the mocked Astro locals.
+ */
+export const MockAstroLocals = (): APIContext['locals'] => {
+	const date = new Date();
+	return {
+		StudioCMS: {
+			siteConfig: {
+				id: '',
+				data: {
+					title: 'Test Site',
+					description: 'A test site for StudioCMS',
+					defaultOgImage: 'https://example.com/default-og-image.png',
+					diffPerPage: 10,
+					enableDiffs: false,
+					enableMailer: false,
+					gridItems: [],
+					loginPageBackground: 'studiocms-curves',
+					loginPageCustomImage: null,
+					siteIcon: null,
+					_config_version: '1.0.0',
+				},
+			},
+			defaultLang: 'en',
+			latestVersion: {
+				lastCacheUpdate: date,
+				version: '0.0.0-test',
+			},
+			SCMSGenerator: 'StudioCMS v0.0.0-test',
+			SCMSUiGenerator: 'StudioCMS UI v0.0.0-test',
+			// biome-ignore lint/suspicious/noExplicitAny: The routeMap is mocked as any for testing purposes
+			routeMap: {} as any,
+		},
+	};
+};

@@ -1,8 +1,7 @@
 ---
 import { useTranslations } from 'studiocms:i18n';
 import { Mailer } from 'studiocms:mailer';
-import { SDKCore } from 'studiocms:sdk';
-import type { ConfigFinal, StudioCMSNotificationSettings } from 'studiocms:sdk/types';
+import { runtime } from 'studiocms:runtime';
 import templateEngine from 'studiocms:template-engine';
 import { Button } from 'studiocms:ui/components/button';
 import { Card } from 'studiocms:ui/components/card';
@@ -12,8 +11,10 @@ import { Input } from 'studiocms:ui/components/input';
 import { Select } from 'studiocms:ui/components/select';
 import { TabItem, Tabs } from 'studiocms:ui/components/tabs';
 import { Toggle } from 'studiocms:ui/components/toggle';
-import { Effect, genLogger, runEffect } from '@withstudiocms/effect';
-import { setDataContext } from '@withstudiocms/effect/astro/data-middleware';
+import { StudioCMSSDK } from '@withstudiocms/sdk';
+import type { ConfigFinal, StudioCMSNotificationSettings } from '@withstudiocms/sdk/types';
+import { Effect } from 'effect';
+import { setDataContextEntries } from 'effectify/astro/data-middleware';
 import PageHeader from '../../components/dashboard/PageHeader.astro';
 import TemplateEditor from '../../components/dashboard/smtp-config/TemplateEditor.astro';
 import Layout from '../../layouts/DashboardLayout.astro';
@@ -24,17 +25,12 @@ const currentUser = security?.userSessionData ?? null;
 
 const t = useTranslations(lang, '@studiocms/dashboard:smtp');
 
-const [rawMailerConfig, notificationSettings, tEngine] = await runEffect(
-	genLogger('studiocms/routes/dashboard/smtp-configuration')(function* () {
-		const mailer = yield* Mailer;
-		const sdk = yield* SDKCore;
-
-		return yield* Effect.all([
-			mailer.getMailerConfigTable,
-			sdk.notificationSettings.site.get(),
-			templateEngine,
-		]);
-	}).pipe(Mailer.Provide)
+const [rawMailerConfig, notificationSettings, tEngine] = await runtime.runPromise(
+	Effect.all([
+		Mailer.pipe(Effect.flatMap((client) => client.getMailerConfigTable)),
+		StudioCMSSDK.pipe(Effect.flatMap((client) => client.notificationSettings.site.get())),
+		templateEngine,
+	])
 );
 
 const {
@@ -53,14 +49,10 @@ const notificationSettingKeys = Object.keys(notificationSettings.data).filter(
 	(key) => key !== '_config_version'
 ) as Array<keyof ConfigFinal<StudioCMSNotificationSettings>>;
 
-setDataContext(Astro, {
-	key: 'x-required-role',
-	value: 'owner',
-});
-setDataContext(Astro, {
-	key: 'x-redirect-url',
-	value: Astro.locals.StudioCMS.routeMap.mainLinks.dashboardIndex,
-});
+setDataContextEntries(Astro, [
+	{ key: 'x-required-role', value: 'owner' },
+	{ key: 'x-redirect-url', value: Astro.locals.StudioCMS.routeMap.mainLinks.dashboardIndex },
+]);
 ---
 
 <Layout
@@ -454,11 +446,8 @@ setDataContext(Astro, {
 <script>
   import { toast } from "studiocms:ui/components/toaster/client";
   import { DbStudioElement } from "#db-studio/viewer";
-  import {
-    dashboardClient,
-    dashboardSharedCatchTags,
-  } from "studiocms:client/apiClients";
-  import * as Effect from "effect/Effect";
+  import { dashboardClient } from "../../scripts/apiClient";
+  import { Effect } from "effect";
 
   // Define the custom element if not already defined
   if (!customElements.get("db-studio")) {
@@ -525,7 +514,7 @@ setDataContext(Astro, {
       createNewConfig === "true" ? createEffect : updateEffect;
 
     const response = await effectToRun.pipe(
-      Effect.catchTags(dashboardSharedCatchTags),
+      Effect.catch((err) => Effect.succeed({ error: err.message })),
       Effect.runPromise,
     );
 
@@ -564,7 +553,7 @@ setDataContext(Astro, {
           payload: data,
         }),
       ),
-      Effect.catchTags(dashboardSharedCatchTags),
+      Effect.catch((err) => Effect.succeed({ error: err.message })),
       Effect.runPromise,
     );
 
@@ -605,7 +594,7 @@ setDataContext(Astro, {
           payload: data,
         }),
       ),
-      Effect.catchTags(dashboardSharedCatchTags),
+      Effect.catch((err) => Effect.succeed({ error: err.message })),
       Effect.runPromise,
     );
 
@@ -644,7 +633,9 @@ setDataContext(Astro, {
     updateToggleElmLabel,
     updateTrueFalseSelectOptions,
     updateTabLabel,
+    registry,
   } from "studiocms:i18n/client";
+  import { AsyncResult } from "effect/reactivity";
 
   const currentPage = "@studiocms/dashboard:smtp";
 
@@ -652,68 +643,71 @@ setDataContext(Astro, {
 
   const i18n = $i18n(currentPage, baseTranslation[currentPage]);
 
-  $localeSettings.subscribe((locale) => {
-    lang = locale || defaultLang;
+  registry.subscribe($localeSettings, (val) => {
+    lang = val || defaultLang;
   });
 
-  i18n.subscribe((comp) => {
-    documentUpdater(comp, lang);
-    pageHeaderUpdater(comp.header);
-    updateElmLabel("host", comp["smtp-host"]);
-    updateElmPlaceholder("host", comp["smtp-host-placeholder"]);
-    updateElmLabel("port", comp["smtp-port"]);
-    updateElmPlaceholder("port", comp["smtp-port-placeholder"]);
-    updateElmLabel("proxy", comp["smtp-proxy"]);
-    updateElmPlaceholder("proxy", comp["smtp-proxy-placeholder"]);
-    updateElmLabel("tls_servername", comp["smtp-tls-servername"]);
-    updateElmPlaceholder(
-      "tls_servername",
-      comp["smtp-tls-servername-placeholder"],
-    );
-    updateElmLabel("auth_user", comp["smtp-user"]);
-    updateElmPlaceholder("auth_user", comp["smtp-user-placeholder"]);
-    updateElmLabel("auth_pass", comp["smtp-password"]);
-    updateElmPlaceholder("auth_pass", comp["smtp-password-placeholder"]);
-    updateElmLabel("default_sender", comp["smtp-default-sender"]);
-    updateElmPlaceholder(
-      "default_sender",
-      comp["smtp-default-sender-placeholder"],
-    );
-    updateElmLabel("test_email", comp["test-email"]);
-    updateElmPlaceholder("test_email", comp["test-email-placeholder"]);
-    updateSelectElmLabel("secure", comp["smtp-secure"]);
-    updateSelectElmLabel(
-      "tls_rejectUnauthorized",
-      comp["smtp-tls-reject-unauthorized"],
-    );
+  registry.subscribe(i18n, (val) => {
+    if (AsyncResult.isSuccess(val)) {
+      const comp = val.value;
+      documentUpdater(comp, lang);
+      pageHeaderUpdater(comp.header);
+      updateElmLabel("host", comp["smtp-host"]);
+      updateElmPlaceholder("host", comp["smtp-host-placeholder"]);
+      updateElmLabel("port", comp["smtp-port"]);
+      updateElmPlaceholder("port", comp["smtp-port-placeholder"]);
+      updateElmLabel("proxy", comp["smtp-proxy"]);
+      updateElmPlaceholder("proxy", comp["smtp-proxy-placeholder"]);
+      updateElmLabel("tls_servername", comp["smtp-tls-servername"]);
+      updateElmPlaceholder(
+        "tls_servername",
+        comp["smtp-tls-servername-placeholder"],
+      );
+      updateElmLabel("auth_user", comp["smtp-user"]);
+      updateElmPlaceholder("auth_user", comp["smtp-user-placeholder"]);
+      updateElmLabel("auth_pass", comp["smtp-password"]);
+      updateElmPlaceholder("auth_pass", comp["smtp-password-placeholder"]);
+      updateElmLabel("default_sender", comp["smtp-default-sender"]);
+      updateElmPlaceholder(
+        "default_sender",
+        comp["smtp-default-sender-placeholder"],
+      );
+      updateElmLabel("test_email", comp["test-email"]);
+      updateElmPlaceholder("test_email", comp["test-email-placeholder"]);
+      updateSelectElmLabel("secure", comp["smtp-secure"]);
+      updateSelectElmLabel(
+        "tls_rejectUnauthorized",
+        comp["smtp-tls-reject-unauthorized"],
+      );
 
-    updateTabLabel("tab-smtp-settings", comp["smtp-settings"]);
-    updateTabLabel("tab-site-email-settings", comp["site-email-settings"]);
-    updateTabLabel("tab-mail-templates", comp["mail-templates"]);
+      updateTabLabel("tab-smtp-settings", comp["smtp-settings"]);
+      updateTabLabel("tab-site-email-settings", comp["site-email-settings"]);
+      updateTabLabel("tab-mail-templates", comp["mail-templates"]);
 
-    const trueFalseOptions = {
-      true: comp["true-label"],
-      false: comp["false-label"],
-    };
+      const trueFalseOptions = {
+        true: comp["true-label"],
+        false: comp["false-label"],
+      };
 
-    updateTrueFalseSelectOptions("secure", trueFalseOptions);
-    updateTrueFalseSelectOptions("tls_rejectUnauthorized", trueFalseOptions);
+      updateTrueFalseSelectOptions("secure", trueFalseOptions);
+      updateTrueFalseSelectOptions("tls_rejectUnauthorized", trueFalseOptions);
 
-    document
-      .querySelector("#notification-settings-form")
-      ?.querySelectorAll(".sui-toggle-label")
-      .forEach((toggle) => {
-        updateToggleElmLabel(
-          toggle.getAttribute("for") as string,
-          comp[
-            toggle.getAttribute("for") as
-              | "emailVerification"
-              | "requireAdminVerification"
-              | "requireEditorVerification"
-              | "oAuthBypassVerification"
-          ],
-        );
-      });
+      document
+        .querySelector("#notification-settings-form")
+        ?.querySelectorAll(".sui-toggle-label")
+        .forEach((toggle) => {
+          updateToggleElmLabel(
+            toggle.getAttribute("for") as string,
+            comp[
+              toggle.getAttribute("for") as
+                | "emailVerification"
+                | "requireAdminVerification"
+                | "requireEditorVerification"
+                | "oAuthBypassVerification"
+            ],
+          );
+        });
+    }
   });
 
   if (!customElements.get("t-smtp")) {

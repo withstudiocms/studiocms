@@ -2,9 +2,9 @@
 /// <reference types="../astroenv.d.ts" />
 
 import type { Messages } from '@withstudiocms/internal_helpers/astro-integration';
+import type { CombinedPageData } from '@withstudiocms/sdk/types';
 import type { SanitizeOptions } from 'ultrahtml/transformers/sanitize';
 import type { StudioCMSOptions } from './schemas/index.js';
-import type { CombinedPageData } from './virtuals/sdk/types.js';
 
 /**
  * Options for starting the server.
@@ -188,3 +188,31 @@ export interface AugmentListItem {
 	id: string;
 	safeId: string;
 }
+
+/**
+ * Represents a plugin requirement, specifying the source of the plugin and its dependencies.
+ *
+ * @property source - The identifier or path to the plugin source.
+ * @property requires - An array of strings listing the required dependencies for the plugin.
+ */
+export type PluginRequire = {
+	source: string;
+	requires: readonly string[];
+};
+
+interface ValidImageBase {
+	readonly name: string;
+	readonly label: string;
+}
+
+export interface ValidWebImage extends ValidImageBase {
+	readonly format: 'web';
+}
+
+export interface ValidLocalImage extends ValidImageBase {
+	readonly format: 'local';
+	readonly light: ImageMetadata;
+	readonly dark: ImageMetadata;
+}
+
+export type ValidImage = ValidWebImage | ValidLocalImage;

@@ -3,7 +3,8 @@ import { convertUnderscoresToHyphens } from 'studiocms:component-registry/runtim
 import type { UiLanguageKeys } from 'studiocms:i18n';
 import { Card } from 'studiocms:ui/components/card';
 import { Icon } from 'studiocms:ui/components/icon';
-import { createComponentProxy, transformHTML } from '#runtime';
+import { createComponentProxy } from '@withstudiocms/component-registry/component-proxy';
+import { transformHTML } from '@withstudiocms/component-registry/transform-html';
 import type { GridItemUsable as GridItem } from '#schemas/plugins/shared';
 
 export interface Props extends GridItem {

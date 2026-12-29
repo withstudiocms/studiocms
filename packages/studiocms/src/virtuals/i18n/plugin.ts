@@ -12,10 +12,15 @@
 import augmentTranslations from 'studiocms:i18n/augment-translations';
 import { $locale, $localeSettings, defaultLang } from 'studiocms:i18n/client';
 import pluginTranslations from 'studiocms:i18n/plugin-translations';
-import { createI18n, type Messages } from '@nanostores/i18n';
+import { AsyncResult } from 'effect/reactivity';
+import { createI18n, type I18nMessages } from 'effectify/i18n';
+import { registry } from 'effectify/stores';
 import type { ComponentsJSON, TranslationsJSON } from '../../schemas/plugins/i18n';
 
-export function $pluginI18n(pluginId: string, componentId: string): Messages<TranslationsJSON> {
+export function $pluginI18n(
+	pluginId: string,
+	componentId: string
+): I18nMessages<TranslationsJSON, string> {
 	const translations = pluginTranslations[pluginId];
 
 	if (!translations?.[defaultLang]) {
@@ -30,7 +35,13 @@ export function $pluginI18n(pluginId: string, componentId: string): Messages<Tra
 	const componentBase = base[componentId] ?? {};
 	return createI18n($locale, {
 		baseLocale: defaultLang,
-		get: async (code) => translations[code] ?? base,
+		get: async (code, components) =>
+			Object.fromEntries(
+				components.map((component) => [
+					component,
+					translations[code]?.[component] ?? translations[defaultLang]?.[component] ?? {},
+				])
+			),
 	})(componentId, componentBase);
 }
 
@@ -49,7 +60,7 @@ export function $pluginI18n(pluginId: string, componentId: string): Messages<Tra
  * @returns The i18n instance for the "augments" component, initialized with the
  *          default language's "augments" translations or an empty object.
  */
-export function $augmentI18n(): Messages<TranslationsJSON> {
+export function $augmentI18n(): I18nMessages<TranslationsJSON, string> {
 	const getComponents = (code: string): ComponentsJSON => {
 		const lang = augmentTranslations[code]?.augments;
 		const fallback = augmentTranslations[defaultLang]?.augments ?? {};
@@ -57,7 +68,15 @@ export function $augmentI18n(): Messages<TranslationsJSON> {
 	};
 	return createI18n($locale, {
 		baseLocale: defaultLang,
-		get: async (code) => getComponents(code),
+		get: async (code, components) =>
+			Object.fromEntries(
+				components.map((component) => [
+					component,
+					component === 'augments'
+						? getComponents(code).augments
+						: (getComponents(code)[component] ?? {}),
+				])
+			),
 	})('augments', getComponents(defaultLang).augments);
 }
 
@@ -69,9 +88,13 @@ export class PluginTranslations extends HTMLElement {
 	constructor() {
 		super();
 
-		this.unsubscribeLocale = $localeSettings.subscribe((val) => {
-			this.currentLang = val;
-		});
+		this.unsubscribeLocale = registry.subscribe(
+			$localeSettings,
+			(val) => {
+				this.currentLang = val ?? undefined;
+			},
+			{ immediate: true }
+		);
 	}
 
 	connectedCallback() {
@@ -87,15 +110,17 @@ export class PluginTranslations extends HTMLElement {
 		const i18n = $pluginI18n(pluginId, componentId);
 
 		this.unsubscribeTranslations?.();
-		this.unsubscribeTranslations = i18n.subscribe((comp) => {
-			const translation = comp[key];
+		this.unsubscribeTranslations = registry.subscribe(
+			i18n,
+			(result) => {
+				if (!AsyncResult.isSuccess(result)) return;
 
-			if (typeof translation === 'string' && translation.trim() === '') {
-				return;
-			}
-
-			this.textContent = translation;
-		});
+				const translation = result.value[key];
+				if (typeof translation === 'string' && translation.trim() === '') return;
+				if (typeof translation === 'string') this.textContent = translation;
+			},
+			{ immediate: true }
+		);
 	}
 
 	disconnectedCallback() {

@@ -1,8 +1,8 @@
 import type { APIRoute } from 'astro';
-import { HttpApiToAstroRoute } from 'effectify/astro/HttpApi';
-import { IntegrationsAPILive } from '../_handlers/integration/index.js';
+import { HandlerToAstroRoute } from 'effectify/astro';
+import { integrationsHandlersLive } from '../_handlers/integrations';
 
 /**
- * Integrations API Route - Combines all Integrations API handlers into a single Astro route for serving the integrations-related API endpoints.
+ * Handler for all integrations API routes.
  */
-export const ALL: APIRoute = HttpApiToAstroRoute(IntegrationsAPILive);
+export const ALL: APIRoute = HandlerToAstroRoute(integrationsHandlersLive);

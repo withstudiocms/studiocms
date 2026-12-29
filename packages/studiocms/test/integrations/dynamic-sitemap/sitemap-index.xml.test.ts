@@ -1,8 +1,12 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: allowed in tests */
 import { describe, expect, vi } from 'vitest';
-import { template } from '../../../src/integrations/dynamic-sitemap/sitemap-index.xml';
+import { GET, template } from '../../../src/integrations/dynamic-sitemap/sitemap-index.xml';
 import { allureTester } from '../../fixtures/allureTester';
 import { parentSuiteName, sharedTags } from '../../test-utils';
+
+const { mockSitemaps } = vi.hoisted(() => ({ mockSitemaps: [] as string[] }));
+
+vi.mock('virtual:studiocms/sitemaps', () => ({ sitemaps: mockSitemaps }));
 
 const localSuiteName = 'Dynamic Sitemap - sitemap-index.xml';
 
@@ -108,22 +112,13 @@ describe(parentSuiteName, () => {
 			tags: [...tags],
 		});
 
-		// Mock sitemaps import
-		const mockSitemaps = ['/sitemap1.xml', '/sitemap2.xml'];
-		vi.mock('virtual:studiocms/sitemaps', () => ({
-			sitemaps: mockSitemaps,
-		}));
-
-		// Re-import GET after mocking
-		const { GET: mockedGET } = await import(
-			'../../../src/integrations/dynamic-sitemap/sitemap-index.xml'
-		);
+		mockSitemaps.splice(0, mockSitemaps.length, '/sitemap1.xml', '/sitemap2.xml');
 
 		const mockContext = {
 			url: 'https://example.com/base/',
 		} as any;
 
-		const response = await mockedGET(mockContext);
+		const response = await GET(mockContext);
 		expect(response.status).toBe(200);
 		expect(response.headers.get('Content-Type')).toBe('application/xml');
 		const text = await response.text();
@@ -141,20 +136,13 @@ describe(parentSuiteName, () => {
 			tags: [...tags],
 		});
 
-		// Mock sitemaps import
-		vi.mock('virtual:studiocms/sitemaps', () => ({
-			sitemaps: [],
-		}));
-
-		const { GET: mockedGET } = await import(
-			'../../../src/integrations/dynamic-sitemap/sitemap-index.xml'
-		);
+		mockSitemaps.length = 0;
 
 		const mockContext = {
 			url: 'https://example.com/base/',
 		} as any;
 
-		const response = await mockedGET(mockContext);
+		const response = await GET(mockContext);
 		const text = await response.text();
 		expect(text).toContain('<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
 		expect(text).not.toContain('<sitemap><loc>');

@@ -2,10 +2,10 @@
 import { useTranslations } from 'studiocms:i18n';
 import { Button } from 'studiocms:ui/components/button';
 import { Icon } from 'studiocms:ui/components/icon';
-import { setDataContext } from '@withstudiocms/effect/astro/data-middleware';
-import BrowserInputArray from '#frontend/components/shared/storage-manager/BrowserInputArray.astro';
+import { setDataContextEntries } from 'effectify/astro/data-middleware';
 import ConfigForm from '../../components/dashboard/configuration/ConfigForm.astro';
 import PageHeader from '../../components/dashboard/PageHeader.astro';
+import BrowserInputArray from '../../components/shared/storage-manager/BrowserInputArray.astro';
 import Layout from '../../layouts/DashboardLayout.astro';
 
 const { siteConfig: config, defaultLang: lang, security } = Astro.locals.StudioCMS;
@@ -14,14 +14,10 @@ const currentUser = security?.userSessionData ?? null;
 
 const t = useTranslations(lang, '@studiocms/dashboard:configuration');
 
-setDataContext(Astro, {
-	key: 'x-required-role',
-	value: 'owner',
-});
-setDataContext(Astro, {
-	key: 'x-redirect-url',
-	value: Astro.locals.StudioCMS.routeMap.mainLinks.dashboardIndex,
-});
+setDataContextEntries(Astro, [
+	{ key: 'x-required-role', value: 'owner' },
+	{ key: 'x-redirect-url', value: Astro.locals.StudioCMS.routeMap.mainLinks.dashboardIndex },
+]);
 ---
 
 <Layout
@@ -73,7 +69,9 @@ setDataContext(Astro, {
     documentUpdater,
     makeTranslation,
     pageHeaderUpdater,
+    registry,
   } from "studiocms:i18n/client";
+  import { AsyncResult } from "effect/reactivity";
 
   const currentPage = "@studiocms/dashboard:configuration";
 
@@ -81,13 +79,16 @@ setDataContext(Astro, {
 
   const i18n = $i18n(currentPage, baseTranslation[currentPage]);
 
-  $localeSettings.subscribe((locale) => {
+  registry.subscribe($localeSettings, (locale) => {
     lang = locale || defaultLang;
   });
 
-  i18n.subscribe((comp) => {
-    documentUpdater(comp, lang);
-    pageHeaderUpdater(comp.header);
+  registry.subscribe(i18n, (val) => {
+    if (AsyncResult.isSuccess(val)) {
+      const comp = val.value;
+      documentUpdater(comp, lang);
+      pageHeaderUpdater(comp.header);
+    }
   });
 
   if (!customElements.get("t-config")) {

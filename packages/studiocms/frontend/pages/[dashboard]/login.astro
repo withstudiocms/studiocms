@@ -236,7 +236,9 @@ if (usernameAndPassword && SHOW_OAUTH) {
         documentUpdater,
         makeTranslation,
         updateElmLabel,
+        registry,
     } from "studiocms:i18n/client";
+    import { AsyncResult } from "effect/reactivity";
 
     const currentPage = "@studiocms/auth:login";
 
@@ -244,15 +246,18 @@ if (usernameAndPassword && SHOW_OAUTH) {
 
     const i18n = $i18n(currentPage, baseTranslation[currentPage]);
 
-    $localeSettings.subscribe((locale) => {
+    registry.subscribe($localeSettings, (locale) => {
         lang = locale || defaultLang;
     });
 
-    i18n.subscribe((comp) => {
-        documentUpdater(comp, lang);
-        updateElmLabel("username", comp["username-label"]);
-        updateElmLabel("password", comp["password-label"]);
-        updateElmLabel("email", comp["email-label"]);
+    registry.subscribe(i18n, (val) => {
+        if (AsyncResult.isSuccess(val)) {
+            const comp = val.value;
+            documentUpdater(comp, lang);
+            updateElmLabel("username", comp["username-label"]);
+            updateElmLabel("password", comp["password-label"]);
+            updateElmLabel("email", comp["email-label"]);
+        }
     });
 
     if (!customElements.get("t-login")) {
@@ -263,11 +268,8 @@ if (usernameAndPassword && SHOW_OAUTH) {
 <script>
     import { ModalHelper } from "studiocms:ui/components/modal/client";
     import { toast } from "studiocms:ui/components/toaster/client";
-    import * as Effect from "effect/Effect";
-    import {
-        authClient,
-        sharedAuthCatchTags,
-    } from "studiocms:client/apiClients";
+    import { Effect } from "effect";
+    import { authClient } from "../../scripts/apiClient";
 
     const loginForm = document.getElementById(
         "login-form",
@@ -290,16 +292,7 @@ if (usernameAndPassword && SHOW_OAUTH) {
                         },
                     }),
                 ),
-                Effect.catchTags(sharedAuthCatchTags),
-                Effect.catchTag("AuthAPIError", (err) =>
-                    Effect.succeed({
-                        ok: false as const,
-                        error: {
-                            title: err._tag,
-                            description: err.message,
-                        },
-                    }),
-                ),
+                Effect.catch((err) => Effect.succeed({ ok: false, error: { title: err._tag, description: err.message } })),
                 Effect.runPromise,
             );
 
@@ -360,9 +353,9 @@ if (usernameAndPassword && SHOW_OAUTH) {
                         payload: { email },
                     }),
                 ),
-                Effect.catchTags(sharedAuthCatchTags),
-                Effect.catchTag("AuthAPIError", (err) =>
+                Effect.catch((err) =>
                     Effect.succeed({
+                        ok: false as const,
                         error: {
                             title: err._tag,
                             description: err.message,

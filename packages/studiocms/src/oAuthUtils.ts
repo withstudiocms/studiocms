@@ -1,6 +1,6 @@
 import type { APIContext } from 'astro';
 import { AstroError } from 'astro/errors';
-import { Data, Effect } from './effect.js';
+import { Data, Effect } from 'effect';
 
 /**
  * Error class representing a failure during the validation of an authentication code.

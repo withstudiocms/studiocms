@@ -80,7 +80,9 @@ const t = useTranslations(lang, '@studiocms/storage-file-browser');
         $i18n,
         baseTranslation,
         makeTranslation,
+        registry,
     } from "studiocms:i18n/client";
+    import { AsyncResult } from "effect/reactivity";
 
     const $ = <T extends HTMLElement>(
         selector: string,
@@ -94,9 +96,11 @@ const t = useTranslations(lang, '@studiocms/storage-file-browser');
     let copiedSuccessText = "Copied!";
     let copiedFailureText = "Failed!";
 
-    i18n.subscribe((comp) => {
-        copiedSuccessText = comp["copy-output-copy-button-success"];
-        copiedFailureText = comp["copy-output-copy-button-failure"];
+    registry.subscribe(i18n, (comp) => {
+        if (AsyncResult.isSuccess(comp)) {
+            copiedSuccessText = comp.value["copy-output-copy-button-success"];
+            copiedFailureText = comp.value["copy-output-copy-button-failure"];
+        }
     });
 
     if (!customElements.get("t-storage-copy-output")) {

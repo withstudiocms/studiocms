@@ -1,501 +1,363 @@
-import { Password, User } from 'studiocms:auth/lib';
-import { developerConfig } from 'studiocms:config';
 import { Mailer } from 'studiocms:mailer';
 import { Notifications } from 'studiocms:notifier';
-import { SDKCore } from 'studiocms:sdk';
-import templateEngine from 'studiocms:template-engine';
-import routeConfig from 'virtual:studiocms/route-config';
-import { HttpApiBuilder } from '@effect/platform';
+import { notifierLive, runtimeDepsLive, SDKCoreLayer } from 'studiocms:runtime';
+import templateEngine, { type TemplateEngineError } from 'studiocms:template-engine';
 import { StudioCMSDashboardApiSpec } from '@withstudiocms/api-spec';
-import { AstroAPIContext, CurrentUser } from '@withstudiocms/api-spec/astro-context';
-import { DashboardAPIError } from '@withstudiocms/api-spec/dashboard';
-import { availablePermissionRanks } from '@withstudiocms/auth-kit/types';
-import { appendSearchParamsToUrl } from '@withstudiocms/effect/effect';
+import { type CreateUserBaseSchema, DashboardAPIError } from '@withstudiocms/api-spec/dashboard';
+import { AstroAPIContext, type LocalsSessionData } from '@withstudiocms/api-spec/middleware';
+import { AuthKit } from '@withstudiocms/auth-kit';
+import {
+	type AvailablePermissionRanks,
+	availablePermissionRanks,
+} from '@withstudiocms/auth-kit/types';
+import { StudioCMSSDK } from '@withstudiocms/sdk';
+import type { StudioCMSSDKError } from '@withstudiocms/sdk/errors.js';
+import type { StudioCMSSiteConfig } from '@withstudiocms/sdk/types';
 import type { APIContext } from 'astro';
-import { Effect, pipe } from 'effect';
+import { Effect } from 'effect';
+import { HttpApiBuilder } from 'effect/http-api';
 import { ValidRanks } from '#consts';
 import { isValidEmail } from '#schemas';
-import { sharedDBErrors, sharedNotifierErrors } from './_shared.js';
+import { generateResetLink } from '../../_utils/generate-reset-link';
+import {
+	authKitCatchCases,
+	createErrorCatchCases,
+	isAuthorized,
+	isDashboardApiEnabled,
+	isDashboardInDemoMode,
+	isNotUndefined,
+	sdkCatchErrors,
+	verifyEmailCatchErrors,
+} from './_shared';
 
 /**
- * Check if the Dashboard API is enabled in the route configuration.
+ * Checks if the given rank is valid.
+ * Fails with a DashboardAPIError if the rank is invalid.
  */
-const dashboardAPIEnabled = routeConfig.dashboardAPIEnabled;
+const isRankValid = (
+	rank: AvailablePermissionRanks
+): Effect.Effect<AvailablePermissionRanks, DashboardAPIError, never> =>
+	!ValidRanks.has(rank) || rank === 'unknown'
+		? Effect.fail(new DashboardAPIError({ error: 'Invalid rank' }))
+		: Effect.succeed(rank);
 
 /**
- * Type definition for the token object returned when creating a password reset link. This includes the token ID, the user ID it is associated with, and the token string itself. This type is used to ensure that the correct data structure is returned and handled when generating password reset links for users.
+ * Checks if the caller has the required permission rank.
+ * Fails with a DashboardAPIError if the caller's rank is insufficient.
  */
-type Token = {
-	id: string;
-	userId: string;
-	token: string;
-};
+const doesCallerHavePermission =
+	(caller: LocalsSessionData) =>
+	(targetRank: AvailablePermissionRanks): Effect.Effect<void, DashboardAPIError, never> =>
+		availablePermissionRanks.indexOf(targetRank) >=
+		availablePermissionRanks.indexOf(caller.permissionLevel)
+			? Effect.fail(new DashboardAPIError({ error: 'Insufficient permission' }))
+			: Effect.void;
 
 /**
- * Generates a password reset URL for a user based on the provided token information. This function constructs a URL that includes the necessary query parameters for resetting a user's password, such as the user ID, token, and token ID. The URL is built using the base URL of the application and the specific route for password resets in the dashboard. This allows users to securely reset their passwords by following the generated link.
+ * Validates the base user fields.
  */
-const generateResetUrl = (
-	{
-		locals: {
-			StudioCMS: {
-				routeMap: {
-					mainLinks: { dashboardIndex },
-				},
-			},
-		},
-	}: APIContext,
-	baseUrl: string,
-	{ id, userId, token }: Token
-) => {
-	const resetURL = new URL(`${dashboardIndex}/password-reset`, baseUrl);
-	return pipe(
-		resetURL,
-		appendSearchParamsToUrl('userid', userId),
-		appendSearchParamsToUrl('token', token),
-		appendSearchParamsToUrl('id', id)
+const validateBaseUserFields = (payload: (typeof CreateUserBaseSchema)['Type']) =>
+	Effect.all([AuthKit, StudioCMSSDK]).pipe(
+		Effect.flatMap(([{ User }, sdk]) =>
+			Effect.all({
+				username: User.verifyUsernameInput(payload.username).pipe(
+					Effect.flatMap((result) =>
+						result !== true
+							? Effect.fail(new DashboardAPIError({ error: result }))
+							: Effect.succeed(payload.username)
+					)
+				),
+				email: Effect.succeed(isValidEmail(payload.email)).pipe(
+					Effect.flatMap((result) =>
+						!result.success
+							? Effect.fail(new DashboardAPIError({ error: result.error.message }))
+							: Effect.succeed(result)
+					),
+					Effect.flatMap((result) =>
+						sdk.AUTH.user.searchUsersForUsernameOrEmail(undefined, result.data)
+					),
+					Effect.flatMap(({ emailSearch, usernameSearch }) =>
+						emailSearch.length > 0
+							? Effect.fail(new DashboardAPIError({ error: 'Email already in use' }))
+							: usernameSearch.length > 0
+								? Effect.fail(new DashboardAPIError({ error: 'Username already in use' }))
+								: Effect.succeed(payload.email)
+					)
+				),
+				displayname: Effect.succeed(payload.displayname),
+				rank: isRankValid(payload.rank),
+			})
+		)
 	);
-};
 
 /**
- * Create Handlers for the Dashboard API - This group of handlers includes endpoints for creating resources in the dashboard, such as users and password reset links. Each handler checks if the Dashboard API is enabled, verifies user permissions, validates input data, and interacts with the SDK to perform the necessary actions. The handlers also include error handling to return appropriate error messages for various failure scenarios, such as unauthorized access, invalid input, or internal server errors. Additionally, notifications are sent for certain actions, such as when a new user is created or when a user's password is updated.
+ * Creates a password if it is undefined.
  */
-export const CreateHandlers = HttpApiBuilder.group(
+const createPasswordIfUndefined = (
+	password: string | undefined
+): Effect.Effect<string, StudioCMSSDKError, StudioCMSSDK> =>
+	password === undefined
+		? StudioCMSSDK.pipe(Effect.flatMap((sdk) => sdk.UTIL.Generators.generateRandomPassword(12)))
+		: Effect.succeed(password);
+
+/**
+ * Validates the password strength.
+ * Fails with a DashboardAPIError if the password is weak.
+ */
+const validatePassword = (password: string | undefined) =>
+	AuthKit.pipe(
+		Effect.flatMap(({ Password }) =>
+			createPasswordIfUndefined(password).pipe(
+				Effect.flatMap(Password.verifyPasswordStrength),
+				Effect.flatMap((result) =>
+					result !== true
+						? Effect.fail(new DashboardAPIError({ error: result }))
+						: Effect.succeed(password as string)
+				)
+			)
+		)
+	);
+
+/**
+ * Checks if the site config exists in the API context.
+ * Fails with a DashboardAPIError if the site config is not found.
+ */
+const hasSiteConfig = (
+	context: APIContext
+): Effect.Effect<StudioCMSSiteConfig, DashboardAPIError, never> =>
+	context.locals.StudioCMS.siteConfig.data !== undefined
+		? Effect.succeed(context.locals.StudioCMS.siteConfig.data)
+		: Effect.fail(new DashboardAPIError({ error: 'Site config not found' }));
+
+/**
+ * Checks if the mailer is enabled in the site config.
+ * Fails with a NoMailerEnabled error if the mailer is not enabled.
+ */
+const hasMailerEnabled =
+	(config: StudioCMSSiteConfig) =>
+	(resetLink: URL): Effect.Effect<URL, NoMailerEnabled, never> =>
+		config.enableMailer ? Effect.succeed(resetLink) : Effect.fail(new NoMailerEnabled(resetLink));
+
+/**
+ * Renders the user invite email template.
+ */
+const renderUserInviteTemplate = (
+	config: StudioCMSSiteConfig,
+	resetLink: URL
+): Effect.Effect<string, StudioCMSSDKError | TemplateEngineError, StudioCMSSDK> =>
+	templateEngine.pipe(
+		Effect.flatMap((engine) =>
+			engine.render('userInvite', {
+				site: {
+					title: config.title,
+					description: config.description,
+					icon: config.siteIcon ?? undefined,
+				},
+				data: { link: resetLink.toString() },
+			})
+		)
+	);
+
+/**
+ * Tests the mailer connection.
+ * Fails with a DashboardAPIError if the connection cannot be verified.
+ */
+const testMailer = Mailer.pipe(
+	Effect.flatMap((mailer) =>
+		mailer.verifyMailConnection.pipe(
+			Effect.flatMap((res) =>
+				'error' in res
+					? Effect.fail(
+							new DashboardAPIError({
+								error: 'Failed to send verification email',
+							})
+						)
+					: Effect.void
+			)
+		)
+	)
+);
+
+/**
+ * Sends a user invite email.
+ */
+const sendUserInviteEmail = (email: string, siteConfig: StudioCMSSiteConfig) => (html: string) =>
+	Mailer.pipe(
+		Effect.flatMap((mailer) =>
+			mailer.sendMail({
+				to: email,
+				subject: `You have been invited to join ${siteConfig.title}!`,
+				html,
+			})
+		),
+		Effect.flatMap((res) =>
+			'error' in res
+				? Effect.fail(
+						new DashboardAPIError({
+							error: 'Failed to send invitation email',
+						})
+					)
+				: Effect.void
+		)
+	);
+
+/**
+ * Error class indicating that no mailer is enabled.
+ */
+class NoMailerEnabled {
+	readonly _tag = 'NoMailerEnabled';
+	readonly resetLink: URL;
+
+	constructor(resetLink: URL) {
+		this.resetLink = resetLink;
+	}
+}
+
+/**
+ * Creates the handlers for the dashboard API.
+ */
+export const createHandlers = HttpApiBuilder.group(
 	StudioCMSDashboardApiSpec,
 	'create',
 	(handlers) =>
 		handlers
-			.handle(
-				'createPasswordResetLink',
-				Effect.fn(
-					function* ({ payload: { userId } }) {
-						if (!dashboardAPIEnabled) {
-							return yield* new DashboardAPIError({ error: 'Dashboard API is disabled' });
-						}
-
-						if (developerConfig.demoMode !== false) {
-							return yield* new DashboardAPIError({
-								error: 'Demo mode is enabled, this action is not allowed.',
-							});
-						}
-
-						const [sdk, userData, notifier] = yield* Effect.all([
-							SDKCore,
-							CurrentUser,
-							Notifications,
-						]);
-
-						const isAuthorized = userData.userPermissionLevel.isAdmin;
-
-						if (!userData.isLoggedIn || !isAuthorized) {
-							return yield* new DashboardAPIError({ error: 'Unauthorized' });
-						}
-
-						const user = yield* sdk.GET.users.byId(userId);
-
-						if (!user) {
-							return yield* new DashboardAPIError({ error: 'User not found' });
-						}
-
-						const rank = user.permissionsData?.rank;
-
-						if (!rank) {
-							return yield* new DashboardAPIError({ error: 'User rank not found' });
-						}
-
-						if (!ValidRanks.has(rank) || rank === 'unknown') {
-							return yield* new DashboardAPIError({ error: 'Invalid rank' });
-						}
-
-						const callerPerm = availablePermissionRanks.indexOf(userData.permissionLevel);
-						const targetPerm = availablePermissionRanks.indexOf(rank);
-
-						if (targetPerm >= callerPerm) {
-							return yield* new DashboardAPIError({
-								error: 'Unauthorized: insufficient permissions to assign target rank',
-							});
-						}
-
-						const token = yield* sdk.resetTokenBucket.new(userId);
-
-						if (!token) {
-							return yield* new DashboardAPIError({ error: 'Failed to generate reset token' });
-						}
-
-						yield* notifier
-							.sendAdminNotification('user_updated', user.username)
-							.pipe(
-								Effect.catchAll(
-									() => new DashboardAPIError({ error: 'Failed to send notification' })
-								)
-							);
-
-						return token;
-					},
-					Notifications.Provide,
-					Effect.catchTags({
-						...sharedDBErrors,
-						...sharedNotifierErrors,
-						GeneratorError: () => new DashboardAPIError({ error: 'Internal Server Error' }),
-					})
-				)
-			)
-			.handle(
-				'createUser',
-				Effect.fn(
-					function* ({ payload }) {
-						if (!dashboardAPIEnabled) {
-							return yield* new DashboardAPIError({ error: 'Dashboard API is disabled' });
-						}
-
-						if (developerConfig.demoMode !== false) {
-							return yield* new DashboardAPIError({
-								error: 'Demo mode is enabled, this action is not allowed.',
-							});
-						}
-
-						const [pass, userHelper, sdk, userData, notifier] = yield* Effect.all([
-							Password,
-							User.pipe(
-								Effect.catchAll(
-									() => new DashboardAPIError({ error: 'Failed to access User module' })
-								)
-							),
-							SDKCore,
-							CurrentUser,
-							Notifications,
-						]);
-
-						const isAuthorized = userData.userPermissionLevel.isAdmin;
-
-						if (!userData.isLoggedIn || !isAuthorized) {
-							return yield* new DashboardAPIError({ error: 'Unauthorized' });
-						}
-
-						let { username, password, email, displayname, rank } = payload;
-
-						if (!username) {
-							return yield* new DashboardAPIError({ error: 'Missing field: Username is required' });
-						}
-
-						if (!password) {
-							password = yield* sdk.UTIL.Generators.generateRandomPassword(12);
-						}
-
-						if (!email) {
-							return yield* new DashboardAPIError({ error: 'Missing field: Email is required' });
-						}
-
-						if (!displayname) {
-							return yield* new DashboardAPIError({
-								error: 'Missing field: Display name is required',
-							});
-						}
-
-						if (!rank) {
-							return yield* new DashboardAPIError({ error: 'Missing field: Rank is required' });
-						}
-
-						if (!ValidRanks.has(rank) || rank === 'unknown') {
-							return yield* new DashboardAPIError({ error: 'Invalid rank' });
-						}
-
-						const callerPerm = availablePermissionRanks.indexOf(userData.permissionLevel);
-						const targetPerm = availablePermissionRanks.indexOf(rank);
-
-						if (targetPerm >= callerPerm) {
-							return yield* new DashboardAPIError({
-								error: 'Unauthorized: insufficient permissions to assign target rank',
-							});
-						}
-
-						const checkEmail = isValidEmail(email);
-
-						if (!checkEmail.success) {
-							return yield* new DashboardAPIError({
-								error: `Invalid email: ${checkEmail.error.message}`,
-							});
-						}
-
-						const [
-							verifyUsernameResponse,
-							verifyPasswordResponse,
-							{ usernameSearch, emailSearch },
-						] = yield* Effect.all([
-							userHelper.verifyUsernameInput(username).pipe(
-								Effect.catchAll(
-									(err) =>
-										new DashboardAPIError({
-											error: 'message' in err ? (err.message as string) : 'Invalid username',
-										})
-								)
-							),
-							pass.verifyPasswordStrength(password).pipe(
-								Effect.catchAll(
-									(err) =>
-										new DashboardAPIError({
-											error: 'message' in err ? (err.message as string) : 'Invalid password',
-										})
-								)
-							),
-							sdk.AUTH.user.searchUsersForUsernameOrEmail(username, checkEmail.data),
-						]);
-
-						if (verifyUsernameResponse !== true) {
-							return yield* new DashboardAPIError({ error: verifyUsernameResponse });
-						}
-
-						if (verifyPasswordResponse !== true) {
-							return yield* new DashboardAPIError({ error: verifyPasswordResponse });
-						}
-
-						if (usernameSearch.length > 0) {
-							return yield* new DashboardAPIError({
-								error: 'Invalid username: Username is already in use',
-							});
-						}
-
-						if (emailSearch.length > 0) {
-							return yield* new DashboardAPIError({
-								error: 'Invalid email: Email is already in use',
-							});
-						}
-
-						yield* userHelper.createLocalUser(displayname, username, email, password).pipe(
-							Effect.catchAll(
-								(err) =>
-									new DashboardAPIError({
-										error: 'message' in err ? (err.message as string) : 'Failed to create user',
+			.handle('createUser', ({ payload }) =>
+				Effect.all([
+					StudioCMSSDK,
+					AuthKit,
+					Notifications,
+					validateBaseUserFields(payload),
+					validatePassword(payload.password),
+					isAuthorized('isAdmin'),
+					isDashboardApiEnabled,
+					isDashboardInDemoMode,
+				]).pipe(
+					Effect.flatMap(
+						([
+							sdk,
+							{ User },
+							notifier,
+							{ displayname, email, rank, username },
+							password,
+							adminData,
+						]) =>
+							doesCallerHavePermission(adminData)(rank).pipe(
+								Effect.andThen(User.createLocalUser(displayname, username, email, password)),
+								Effect.flatMap((newUser) =>
+									sdk.UPDATE.permissions({
+										user: newUser.id,
+										rank,
 									})
-							),
-							Effect.flatMap((newUser) =>
-								sdk.UPDATE.permissions({
-									user: newUser.id,
-									rank: rank,
-								})
+								),
+								Effect.andThen(notifier.sendAdminNotification('new_user', username)),
+								Effect.andThen(Effect.succeed({ message: 'User created successfully' }))
 							)
-						);
-
-						yield* notifier
-							.sendAdminNotification('new_user', username)
-							.pipe(
-								Effect.catchAll(
-									() => new DashboardAPIError({ error: 'Failed to send notification' })
-								)
-							);
-
-						return {
-							message: 'User created successfully.',
-						};
-					},
-					Notifications.Provide,
+					),
+					Effect.provide(runtimeDepsLive),
 					Effect.catchTags({
-						...sharedDBErrors,
-						...sharedNotifierErrors,
-						GeneratorError: () => new DashboardAPIError({ error: 'Internal Server Error' }),
+						...sdkCatchErrors,
+						...authKitCatchCases,
+						...verifyEmailCatchErrors,
+						...createErrorCatchCases,
 					})
 				)
 			)
-			.handle(
-				'createUserInvite',
-				Effect.fn(
-					function* ({ payload }) {
-						if (!dashboardAPIEnabled) {
-							return yield* new DashboardAPIError({ error: 'Dashboard API is disabled' });
-						}
-
-						if (developerConfig.demoMode !== false) {
-							return yield* new DashboardAPIError({
-								error: 'Demo mode is enabled, this action is not allowed.',
-							});
-						}
-
-						const [sdk, userHelper, userData, notifier, mailer, ctx] = yield* Effect.all([
-							SDKCore,
-							User.pipe(
-								Effect.catchAll(
-									() => new DashboardAPIError({ error: 'Failed to access User module' })
-								)
-							),
-							CurrentUser,
-							Notifications,
-							Mailer,
-							AstroAPIContext,
-						]);
-
-						const siteConfig = ctx.locals.StudioCMS.siteConfig.data;
-
-						if (!siteConfig) {
-							return yield* new DashboardAPIError({ error: 'Site configuration not found' });
-						}
-
-						const isAuthorized = userData.userPermissionLevel.isAdmin;
-
-						if (!userData.isLoggedIn || !isAuthorized) {
-							return yield* new DashboardAPIError({ error: 'Unauthorized' });
-						}
-
-						const { username, email, displayname, rank, originalUrl } = payload;
-
-						if (!ValidRanks.has(rank) || rank === 'unknown') {
-							return yield* new DashboardAPIError({ error: 'Invalid rank' });
-						}
-
-						const callerPerm = availablePermissionRanks.indexOf(userData.permissionLevel);
-						const targetPerm = availablePermissionRanks.indexOf(rank);
-
-						if (targetPerm >= callerPerm) {
-							return yield* new DashboardAPIError({
-								error: 'Unauthorized: insufficient permissions to assign target rank',
-							});
-						}
-
-						const checkEmail = isValidEmail(email);
-
-						if (!checkEmail.success) {
-							return yield* new DashboardAPIError({
-								error: `Invalid email: ${checkEmail.error.message}`,
-							});
-						}
-
-						const [verifyUsernameResponse, { usernameSearch, emailSearch }] = yield* Effect.all([
-							userHelper.verifyUsernameInput(username).pipe(
-								Effect.catchAll(
-									(err) =>
-										new DashboardAPIError({
-											error:
-												'Invalid username: ' +
-												('message' in err ? (err.message as string) : 'Failed to verify username'),
-										})
-								)
-							),
-							sdk.AUTH.user.searchUsersForUsernameOrEmail(username, checkEmail.data),
-						]);
-
-						if (verifyUsernameResponse !== true) {
-							return yield* new DashboardAPIError({ error: verifyUsernameResponse });
-						}
-
-						if (usernameSearch.length > 0) {
-							return yield* new DashboardAPIError({
-								error: 'Invalid username: Username is already in use',
-							});
-						}
-
-						if (emailSearch.length > 0) {
-							return yield* new DashboardAPIError({
-								error: 'Invalid email: Email is already in use',
-							});
-						}
-
-						// Creates a new user invite
-						const token = yield* sdk.AUTH.user
-							.create(
-								{
-									username,
-									email: checkEmail.data,
-									name: displayname,
-									createdAt: new Date().toISOString(),
-									id: crypto.randomUUID(),
-									avatar: undefined,
-									emailVerified: false,
-									notifications: undefined,
-									password: undefined,
-									updatedAt: new Date().toISOString(),
-									url: undefined,
-								},
-								rank
-							)
-							.pipe(Effect.flatMap((newUser) => sdk.resetTokenBucket.new(newUser.id)));
-
-						if (!token) {
-							return yield* new DashboardAPIError({ error: 'Failed to create user invite' });
-						}
-
-						const resetLink = generateResetUrl(ctx, originalUrl, token);
-
-						yield* notifier
-							.sendAdminNotification('new_user', username)
-							.pipe(
-								Effect.catchAll(
-									() => new DashboardAPIError({ error: 'Failed to send notification' })
-								)
-							);
-
-						if (siteConfig.enableMailer) {
-							const checkMailConnection = yield* mailer.verifyMailConnection.pipe(
-								Effect.catchAll(
-									() => new DashboardAPIError({ error: 'Failed to connect to mail server' })
-								)
-							);
-
-							if (!checkMailConnection) {
-								return yield* new DashboardAPIError({
-									error: 'Failed to send invite email: Mailer connection failed',
-								});
-							}
-
-							if ('error' in checkMailConnection) {
-								return yield* new DashboardAPIError({
-									error: 'Failed to send invite email: Mailer connection error',
-								});
-							}
-
-							const engine = yield* templateEngine;
-							const { title: siteTitle, description, siteIcon } = siteConfig;
-
-							const userInviteTemplate = yield* engine.render('userInvite', {
-								site: { title: siteTitle, description, icon: siteIcon ?? undefined },
-								data: { link: resetLink.toString() },
-							});
-
-							const mailResponse = yield* mailer
-								.sendMail({
-									to: checkEmail.data,
-									subject: `You have been invited to join ${siteConfig.title}!`,
-									html: userInviteTemplate,
-								})
-								.pipe(
-									Effect.catchAll(
-										(err) =>
-											new DashboardAPIError({
-												error:
-													'Failed to send invite email: ' +
-													('message' in err
-														? (err.message as string)
-														: 'Mailer error during sending'),
-											})
+			.handle('createUserInvite', ({ payload }) =>
+				Effect.all([
+					StudioCMSSDK,
+					Notifications,
+					validateBaseUserFields(payload),
+					AstroAPIContext,
+					isAuthorized('isAdmin'),
+					isDashboardApiEnabled,
+					isDashboardInDemoMode,
+				]).pipe(
+					Effect.flatMap(
+						([sdk, notifier, { displayname, email, rank, username }, ctx, adminData]) =>
+							doesCallerHavePermission(adminData)(rank).pipe(
+								Effect.andThen(
+									hasSiteConfig(ctx).pipe(
+										Effect.flatMap((siteConfig) =>
+											sdk.AUTH.user
+												.create(
+													{
+														username: username,
+														email: email,
+														name: displayname,
+														emailVerified: false,
+														id: crypto.randomUUID(),
+														createdAt: new Date().toISOString(),
+														updatedAt: new Date().toISOString(),
+													},
+													rank
+												)
+												.pipe(
+													Effect.flatMap(({ id }) => sdk.resetTokenBucket.new(id)),
+													Effect.map(generateResetLink),
+													Effect.tap(() => notifier.sendAdminNotification('new_user', username)),
+													Effect.flatMap(hasMailerEnabled(siteConfig)),
+													Effect.flatMap((resetLink) =>
+														testMailer.pipe(
+															Effect.andThen(renderUserInviteTemplate(siteConfig, resetLink)),
+															Effect.flatMap(sendUserInviteEmail(email, siteConfig))
+														)
+													)
+												)
+										)
 									)
-								);
-
-							if (!mailResponse) {
-								return yield* new DashboardAPIError({
-									error: 'Failed to send invite email: Mailer failed to send email',
-								});
-							}
-
-							if ('error' in mailResponse) {
-								return yield* new DashboardAPIError({
-									error: 'Failed to send invite email: Mailer error during sending',
-								});
-							}
-
-							return {
-								message: 'User invite created and email sent',
-							};
-						}
-
-						return {
-							message: resetLink.toString(),
-						};
-					},
-					Notifications.Provide,
-					Mailer.Provide,
+								)
+							)
+					),
+					Effect.andThen(Effect.succeed({ message: 'User invite link sent successfully' })),
+					Effect.catchTag('NoMailerEnabled', ({ resetLink }) =>
+						Effect.succeed({ message: resetLink.toString() })
+					),
+					Effect.provide(runtimeDepsLive),
 					Effect.catchTags({
-						...sharedDBErrors,
-						...sharedNotifierErrors,
-						GeneratorError: () => new DashboardAPIError({ error: 'Internal Server Error' }),
+						...sdkCatchErrors,
+						...authKitCatchCases,
+						...verifyEmailCatchErrors,
+						'@withstudiocms/auth-kit/src/errors.CheckIfUnsafeError': () =>
+							new DashboardAPIError({
+								error: 'Unsafe operation detected',
+							}),
 						TemplateEngineError: () =>
-							new DashboardAPIError({ error: 'Failed to render email template' }),
+							new DashboardAPIError({
+								error: 'Template engine error occurred',
+							}),
+					})
+				)
+			)
+			.handle('createPasswordResetLink', ({ payload: { userId } }) =>
+				Effect.all([
+					StudioCMSSDK,
+					isAuthorized('isAdmin'),
+					Notifications,
+					isDashboardApiEnabled,
+					isDashboardInDemoMode,
+				]).pipe(
+					Effect.flatMap(([sdk, adminData, notifier]) =>
+						sdk.GET.users.byId(userId).pipe(
+							Effect.flatMap(isNotUndefined('User not found')),
+							Effect.flatMap((targetUser) =>
+								isNotUndefined('User not found')(targetUser.permissionsData?.rank).pipe(
+									Effect.flatMap(isRankValid),
+									Effect.flatMap(doesCallerHavePermission(adminData)),
+									Effect.andThen(sdk.resetTokenBucket.new(userId)),
+									Effect.flatMap((result) =>
+										notifier
+											.sendAdminNotification('user_updated', targetUser.username)
+											.pipe(Effect.as(result))
+									)
+								)
+							)
+						)
+					),
+					Effect.provide([SDKCoreLayer, notifierLive]),
+					Effect.catchTags({
+						...sdkCatchErrors,
+						...verifyEmailCatchErrors,
+						TemplateEngineError: () => new DashboardAPIError({ error: 'Template engine error' }),
 					})
 				)
 			)

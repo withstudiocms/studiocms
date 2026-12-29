@@ -1,6 +1,4 @@
 import config from 'studiocms:config';
-import { HttpApiBuilder, HttpServerResponse } from '@effect/platform';
-import type { Api } from '@effect/platform/HttpApi';
 import {
 	StudioCMSAuthApi,
 	StudioCMSDashboardApiSpec,
@@ -10,18 +8,20 @@ import {
 } from '@withstudiocms/api-spec';
 import type { APIRoute } from 'astro';
 import { Layer } from 'effect';
-import { HttpApiToAstroRoute } from 'effectify/astro/HttpApi';
-import * as Scalar from 'effectify/scalar';
-import { AuthAPILive } from './_handlers/auth/index.js';
-import { DashboardAPILive } from './_handlers/dashboard/index.js';
-import { IntegrationsAPILive } from './_handlers/integration/index.js';
-import { RestAPILive } from './_handlers/rest-api/index.js';
-import { SDKAPILive } from './_handlers/sdk.js';
+import { HttpRouter, HttpServerResponse } from 'effect/http';
+import { HandlerToAstroRoute } from 'effectify/astro/http-api';
+import * as Scalar from 'effectify/web/scalar';
+import { authHandlers } from './_handlers/auth';
+import { dashboardHandlers } from './_handlers/dashboard';
+import { integrationsHandlers } from './_handlers/integrations';
+import { restApiHandlers } from './_handlers/rest-api';
+import { sdkHandlers } from './_handlers/sdk';
+import { AstroLocalsMiddlewareLive, RestApiMiddlewareLive } from './_middleware';
 
 /**
- * Scalar layer for the StudioCMS API Documentation route, providing a custom header and linking to the documentation for all API specifications.
+ * Scalar documentation layer for the StudioCMS API.
  */
-const DocsRouteLive = Scalar.layer({
+const scalarDocsLive = Scalar.layer({
 	title: 'StudioCMS API Documentation',
 	description:
 		'The Documentation for the StudioCMS API, including all available endpoints and specifications.',
@@ -49,58 +49,64 @@ const DocsRouteLive = Scalar.layer({
 	sources: [
 		{
 			title: 'Auth API',
-			httpApi: StudioCMSAuthApi,
+			content: Scalar.openApiToString(StudioCMSAuthApi),
 		},
 		{
 			title: 'Dashboard API',
-			httpApi: StudioCMSDashboardApiSpec,
+			content: Scalar.openApiToString(StudioCMSDashboardApiSpec),
 		},
 		{
 			title: 'Integrations API',
-			httpApi: StudioCMSIntegrationsApiSpec,
+			content: Scalar.openApiToString(StudioCMSIntegrationsApiSpec),
 		},
 		{
 			title: 'REST API v1',
-			httpApi: StudioCMSRestApiV1Spec,
+			content: Scalar.openApiToString(StudioCMSRestApiV1Spec),
 		},
 		{
 			title: 'SDK API',
-			httpApi: StudioCMSSDKApiSpec,
+			content: Scalar.openApiToString(StudioCMSSDKApiSpec),
 		},
 	],
 });
 
 /**
- * Catch-All Route Layer - Provides a catch-all route that redirects any unmatched requests to a 404 page.
- *
- * This is needed to ensure that any requests that are passed to the Effect API handlers return an Astro 404 page instead of the Effect 404 response.
+ * Catch-all handler for undefined routes.
  */
-export const CatchAllGroup = HttpApiBuilder.Router.use((router) =>
-	router.get('*', HttpServerResponse.redirect('/404'))
+const catchAllHandler = HttpRouter.use((router) =>
+	router.add('GET', '*', HttpServerResponse.redirect('/404'))
 );
 
 /**
- * Collection of API handlers for the new Effect HttpApi handlers
+ * Merged API handlers.
  */
-const APICollection = Layer.mergeAll(
-	AuthAPILive,
-	IntegrationsAPILive,
-	RestAPILive,
-	SDKAPILive,
-	DashboardAPILive,
-	CatchAllGroup
+const apiHandlers = Layer.mergeAll(
+	authHandlers,
+	dashboardHandlers,
+	integrationsHandlers,
+	restApiHandlers,
+	sdkHandlers,
+	catchAllHandler
 );
 
 /**
- * Combined API Layer - Combines the API handlers with the documentation route if enabled in the configuration.
- *
- * If the API documentation is enabled, it merges the DocsRouteLive layer with the APICollection layer to serve both the API endpoints and the documentation. If the documentation is disabled, it only serves the API endpoints.
+ * Dependencies for the API handlers.
  */
-const APILive: Layer.Layer<Api, never, never> = config.features.api.apiDocs
-	? Layer.merge(DocsRouteLive, APICollection)
-	: APICollection;
+const apiHandlersDeps = Layer.mergeAll(RestApiMiddlewareLive, AstroLocalsMiddlewareLive);
 
 /**
- * Astro API Route - Converts the combined Effect API stack into an Astro route for serving the API documentation and endpoints.
+ * API handlers with provided dependencies.
  */
-export const ALL: APIRoute = HttpApiToAstroRoute(APILive);
+const apiHandlersLive = apiHandlers.pipe(Layer.provide(apiHandlersDeps));
+
+/**
+ * Merged API layer including documentation if enabled.
+ */
+const apiLive = config.features.api.apiDocs
+	? Layer.merge(scalarDocsLive, apiHandlersLive)
+	: apiHandlersLive;
+
+/**
+ * Handler for all integrations API routes.
+ */
+export const ALL: APIRoute = HandlerToAstroRoute(apiLive);

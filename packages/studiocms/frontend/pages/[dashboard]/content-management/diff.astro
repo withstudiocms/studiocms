@@ -1,13 +1,14 @@
 ---
 import { FormattedDate } from 'studiocms:components';
 import { useTranslations } from 'studiocms:i18n';
-import { SDKCore } from 'studiocms:sdk';
+import { runtime } from 'studiocms:runtime';
 import { Button } from 'studiocms:ui/components/button';
 import { Card } from 'studiocms:ui/components/card';
 import { Group } from 'studiocms:ui/components/group';
 import { Input } from 'studiocms:ui/components/input';
-import { Effect, genLogger, runEffect } from '@withstudiocms/effect';
-import { setDataContext } from '@withstudiocms/effect/astro/data-middleware';
+import { StudioCMSSDK } from '@withstudiocms/sdk';
+import { Effect } from 'effect';
+import { setDataContextEntries } from 'effectify/astro/data-middleware';
 import InnerSidebarElement from '../../../components/dashboard/content-mgmt/InnerSidebarElement.astro';
 import PageHeader from '../../../components/dashboard/content-mgmt/PageHeader.astro';
 import Layout from '../../../layouts/DashboardLayout.astro';
@@ -23,45 +24,39 @@ const diffId = urlParams.get('diff');
 
 if (!diffId) return Astro.redirect('/404');
 
-const { user, diff } = await runEffect(
-	genLogger('studiocms/routes/dashboard/content-management/diff.users-diff')(function* () {
-		const sdk = yield* SDKCore;
-
-		const [users, diff] = yield* Effect.all([
-			sdk.GET.users.all(),
-			sdk.diffTracking.get.single(diffId),
-		]);
-
-		const user = (id: string) => users.find((u) => u.id === id)?.name;
-
-		return { user, diff };
-	})
+const { user, diff } = await runtime.runPromise(
+	StudioCMSSDK.pipe(
+		Effect.flatMap((sdk) => Effect.all([sdk.GET.users.all(), sdk.diffTracking.get.single(diffId)])),
+		Effect.map(([users, diff]) => ({
+			diff,
+			user: (id: string) => users.find((u) => u.id === id)?.name,
+		}))
+	)
 );
 
 if (!diff) return Astro.redirect('/404');
 
-const [page, metaDataChanges, diffContentHTML] = await runEffect(
-	genLogger('studiocms/routes/dashboard/content-management/diff.page-meta')(function* () {
-		const sdk = yield* SDKCore;
-
-		return yield* Effect.all([
-			sdk.GET.page.byId(diff.pageId),
-			sdk.diffTracking.utils.getMetaDataDifferences(diff.pageMetaData.start, diff.pageMetaData.end),
-			sdk.diffTracking.utils.getDiffHTML(diff.diff ?? ''),
-		]);
-	})
+const [page, metaDataChanges, diffContentHTML] = await runtime.runPromise(
+	StudioCMSSDK.pipe(
+		Effect.flatMap((client) =>
+			Effect.all([
+				client.GET.page.byId(diff.pageId),
+				client.diffTracking.utils.getMetaDataDifferences(
+					diff.pageMetaData.start,
+					diff.pageMetaData.end
+				),
+				client.diffTracking.utils.getDiffHTML(diff.diff ?? ''),
+			])
+		)
+	)
 );
 
-if (!page) return new Response(null, { status: 404 });
+if (!page) return Astro.redirect('/404');
 
-setDataContext(Astro, {
-	key: 'x-required-role',
-	value: 'editor',
-});
-setDataContext(Astro, {
-	key: 'x-redirect-url',
-	value: Astro.locals.StudioCMS.routeMap.mainLinks.dashboardIndex,
-});
+setDataContextEntries(Astro, [
+	{ key: 'x-required-role', value: 'editor' },
+	{ key: 'x-redirect-url', value: Astro.locals.StudioCMS.routeMap.mainLinks.dashboardIndex },
+]);
 ---
 
 <Layout
@@ -189,11 +184,8 @@ setDataContext(Astro, {
 
 <script>
   import { toast } from "studiocms:ui/components/toaster/client";
-  import {
-    dashboardClient,
-    dashboardSharedCatchTags,
-  } from "studiocms:client/apiClients";
-  import * as Effect from "effect/Effect";
+  import { dashboardClient } from "../../../scripts/apiClient";
+  import { Effect } from "effect";
 
   const revertMetaData = document.getElementById(
     "revert-metadata",
@@ -242,7 +234,7 @@ setDataContext(Astro, {
           },
         }),
       ),
-      Effect.catchTags(dashboardSharedCatchTags),
+      Effect.catch((err) => Effect.succeed({ ok: false, error: err.message })),
       Effect.runPromise,
     );
 
@@ -287,22 +279,27 @@ setDataContext(Astro, {
     defaultLang,
     documentUpdater,
     makeTranslation,
+    registry,
   } from "studiocms:i18n/client";
+  import { AsyncResult } from "effect/reactivity";
 
   let lang = defaultLang;
 
   const currentPage = "@studiocms/dashboard:content-index";
   const currentDiffPage = "@studiocms/dashboard:content-diff";
 
-  $localeSettings.subscribe((locale) => {
+  registry.subscribe($localeSettings, (locale) => {
     lang = locale || defaultLang;
   });
 
   const i18n = $i18n(currentPage, baseTranslation[currentPage]);
   const i18nDiff = $i18n(currentDiffPage, baseTranslation[currentDiffPage]);
 
-  i18n.subscribe((comp) => {
-    documentUpdater(comp, lang);
+  registry.subscribe(i18n, (val) => {
+    if (AsyncResult.isSuccess(val)) {
+      const comp = val.value;
+      documentUpdater(comp, lang);
+    }
   });
 
   if (!customElements.get("t-content-diff")) {

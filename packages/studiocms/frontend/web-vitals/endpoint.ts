@@ -1,7 +1,7 @@
 import { config } from 'studiocms:config';
-import { runEffect, Schema } from '@withstudiocms/effect';
 import { sql } from '@withstudiocms/kysely/kysely';
 import type { APIRoute } from 'astro';
+import { Effect, Schema } from 'effect';
 import { getAnalyticsDbClient } from '#analytics/db-client';
 import { ServerMetricSchema } from '#analytics/schemas';
 import { StudioCMSMetricTable } from '#analytics/table';
@@ -13,7 +13,7 @@ export const ALL: APIRoute = async ({ request }) => {
 		const rawBody = await request.json();
 		const parser = Schema.decodeUnknownSync(Schema.Array(ServerMetricSchema));
 		const body = parser(rawBody);
-		const db = await runEffect(getAnalyticsDbClient(config.db.dialect));
+		const db = await Effect.runPromise(getAnalyticsDbClient(config.db.dialect));
 
 		const insert = db.withEncoder({
 			encoder: Schema.Array(StudioCMSMetricTable.Insert),
@@ -32,7 +32,7 @@ export const ALL: APIRoute = async ({ request }) => {
 			timestamp: timestamp.toISOString(),
 		}));
 
-		await runEffect(insert(safeBody));
+		await Effect.runPromise(insert(safeBody));
 	} catch (error) {
 		console.error(error);
 	}

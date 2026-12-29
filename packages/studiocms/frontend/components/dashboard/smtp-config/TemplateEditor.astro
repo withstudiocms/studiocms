@@ -84,21 +84,18 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 		$i18n,
 		baseTranslation,
 		updateSelectOptions,
-	} from "studiocms:i18n/client";
+        registry,
+    } from "studiocms:i18n/client";
+    import { AsyncResult } from "effect/reactivity";
 	import { ModalHelper } from "studiocms:ui/components/modal/client";
 	import { toast } from "studiocms:ui/components/toaster/client";
-	import {
-		dashboardClient,
-		dashboardSharedCatchTags,
-	} from "studiocms:client/apiClients";
-	import * as Effect from "effect/Effect";
+	import { dashboardClient } from "../../../scripts/apiClient";
+    import { Effect } from "effect";
+	import templateEngine from "@withstudiocms/template-lang";
 	import "ace-builds/src-noconflict/ace";
 	import "ace-builds/src-noconflict/mode-handlebars";
 	import "ace-builds/src-noconflict/theme-cloud_editor";
 	import "ace-builds/src-noconflict/theme-cloud_editor_dark";
-
-	const { default: templateEngine } =
-		await import("@withstudiocms/template-lang");
 
 	// --- TYPE DEFINITIONS ---
 	type EngineContext = {
@@ -265,7 +262,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 						payload: allTemplates,
 					}),
 				),
-				Effect.catchTags(dashboardSharedCatchTags),
+				Effect.catch((err) => Effect.succeed({ ok: false, error: err.message })),
 				Effect.runPromise,
 			);
 
@@ -319,12 +316,15 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 	}
 
 	// --- INTERNATIONALIZATION LISTENER ---
-	i18n.subscribe((comp) => {
-		t = comp;
+	registry.subscribe(i18n, (comp) => {
+		if (!AsyncResult.isSuccess(comp)) {
+			return;
+		}
+		t = comp.value;
 		templateSelectorButtons.forEach((button) => {
 			button.textContent =
-				comp[
-					button.id.replace("template-btn-", "") as keyof typeof comp
+				comp.value[
+					button.id.replace("template-btn-", "") as keyof typeof comp.value
 				];
 		});
 		updateSelectOptions(
@@ -332,17 +332,17 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 			Array.from(templateSelectorButtons).reduce(
 				(acc, button) => {
 					const templateKey = button.id.replace("template-btn-", "");
-					acc[templateKey] = comp[templateKey as keyof typeof comp];
+					acc[templateKey] = comp.value[templateKey as keyof typeof comp.value];
 					return acc;
 				},
 				{} as Record<string, string>,
 			),
 		);
-		previewModalButton.setAttribute("title", comp["preview-button-title"]);
+		previewModalButton.setAttribute("title", comp.value["preview-button-title"]);
 		const currentTemplate = getCurrentTemplate();
 		if (currentTemplate === "none") {
 			updateEditorContent(
-				`<!-- ${comp["template-editor-preloaded-content"]} -->`,
+				`<!-- ${comp.value["template-editor-preloaded-content"]} -->`,
 				false,
 			);
 		}

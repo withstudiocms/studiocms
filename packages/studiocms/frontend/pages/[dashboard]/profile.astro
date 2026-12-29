@@ -1,7 +1,7 @@
 ---
 import { authConfig } from 'studiocms:config';
 import { useTranslations } from 'studiocms:i18n';
-import { setDataContext } from '@withstudiocms/effect/astro/data-middleware';
+import { setDataContextEntries } from 'effectify/astro/data-middleware';
 import PageHeader from '../../components/dashboard/PageHeader.astro';
 import APITokens from '../../components/dashboard/profile/APITokens.astro';
 import BasicInfo from '../../components/dashboard/profile/BasicInfo.astro';
@@ -25,14 +25,10 @@ const shouldShowOAuth = showOAuth && providerData.some(({ enabled }) => enabled)
 
 const isAllowedAPITokens = Astro.locals.StudioCMS.security?.userPermissionLevel.isEditor ?? false;
 
-setDataContext(Astro, {
-	key: 'x-required-role',
-	value: 'visitor',
-});
-setDataContext(Astro, {
-	key: 'x-redirect-url',
-	value: Astro.locals.StudioCMS.routeMap.authLinks.logoutURL,
-});
+setDataContextEntries(Astro, [
+	{ key: 'x-required-role', value: 'visitor' },
+	{ key: 'x-redirect-url', value: Astro.locals.StudioCMS.routeMap.authLinks.logoutURL },
+]);
 ---
 
 <Layout
@@ -67,7 +63,9 @@ setDataContext(Astro, {
     defaultLang,
     documentUpdater,
     pageHeaderUpdater,
+    registry,
   } from "studiocms:i18n/client";
+  import { AsyncResult } from "effect/reactivity";
 
   const currentPage = "@studiocms/dashboard:profile";
 
@@ -75,13 +73,16 @@ setDataContext(Astro, {
 
   const i18n = $i18n(currentPage, baseTranslation[currentPage]);
 
-  $localeSettings.subscribe((locale) => {
+  registry.subscribe($localeSettings, (locale) => {
     lang = locale || defaultLang;
   });
 
-  i18n.subscribe((comp) => {
-    documentUpdater(comp, lang);
-    pageHeaderUpdater(comp.header);
+  registry.subscribe(i18n, (val) => {
+    if (AsyncResult.isSuccess(val)) {
+      const comp = val.value;
+      documentUpdater(comp, lang);
+      pageHeaderUpdater(comp.header);
+    }
   });
 </script>
 

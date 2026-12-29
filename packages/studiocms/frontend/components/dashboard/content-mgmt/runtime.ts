@@ -27,14 +27,20 @@ export async function importEditorKeys(keys: string[]) {
 					`Failed to import component "${key}" from Virtual Module "virtual:studiocms/components/Editors"`
 				);
 				console.error(newErr);
-				throw new StudioCMSError(newErr.message, newErr.stack);
+				throw new StudioCMSError({
+					message: newErr.message,
+					cause: newErr.stack,
+				}).toAstroError();
 			}
 			const newErr = prefixError(
 				new Error('Unknown error'),
 				`Failed to import component "${key}" from Virtual Module "virtual:studiocms/components/Editors"`
 			);
 			console.error(newErr);
-			throw new StudioCMSError(newErr.message, newErr.stack);
+			throw new StudioCMSError({
+				message: newErr.message,
+				cause: newErr.stack,
+			}).toAstroError();
 		}
 	}
 

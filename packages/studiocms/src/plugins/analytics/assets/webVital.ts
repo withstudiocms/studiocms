@@ -7,9 +7,8 @@
 */
 
 import config from 'studiocms:config';
-import { runEffect } from '@withstudiocms/effect';
 import { Effect, Schema } from 'effect';
-import { getAnalyticsDbClient } from '#analytics/db-client';
+import { getAnalyticsDbClient } from '../db-client.js';
 import { StudioCMSMetricTable } from '../table.js';
 import { EmptyReturn } from './consts.js';
 import type {
@@ -117,7 +116,7 @@ export async function getWebVitals(): Promise<GetWebVitalsData> {
 	});
 
 	try {
-		return await runEffect(program);
+		return await Effect.runPromise(program);
 	} catch (_error) {
 		console.error('Failed to retrieve web vitals:', _error);
 		return EmptyReturn;

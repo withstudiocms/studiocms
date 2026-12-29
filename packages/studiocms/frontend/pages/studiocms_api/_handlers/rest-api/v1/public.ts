@@ -1,195 +1,166 @@
-import { SDKCore } from 'studiocms:sdk';
-import routeConfig from 'virtual:studiocms/route-config';
-import { HttpApiBuilder } from '@effect/platform';
+import { SDKCoreLayer } from 'studiocms:runtime';
 import { StudioCMSRestApiV1Spec } from '@withstudiocms/api-spec';
-import { RestAPIError } from '@withstudiocms/api-spec/rest-api';
+import { StudioCMSSDK } from '@withstudiocms/sdk';
+import type {
+	CombinedPageData,
+	FolderListItem,
+	MetaOnlyPageData,
+	tsPageDataCategoriesSelect,
+	tsPageDataTagsSelect,
+} from '@withstudiocms/sdk/types';
 import { Effect } from 'effect';
-import { sharedDBErrors, sharedPageCollectionErrors } from './_shared.js';
-
-const restAPIEnabled = routeConfig.restAPIEnabled;
-
-/**
- * Helper function to convert undefined values into a failed Effect with a RestAPIError. This is useful for handling cases where a resource is not found, allowing us to return a consistent error response.
- *
- * @param error The error message to use if the value is undefined.
- * @returns An Effect that fails with a RestAPIError if the value is undefined, or succeeds with the value otherwise.
- */
-const undefinedMeansFail =
-	(error: string) =>
-	<T>(val: T | undefined): Effect.Effect<T, RestAPIError, never> =>
-		val === undefined ? Effect.fail(new RestAPIError({ error })) : Effect.succeed(val);
+import { HttpApiBuilder } from 'effect/http-api';
+import { draftMeansFail, isRestApiEnabled, sdkCatchErrors, undefinedMeansFail } from './_shared';
 
 /**
- * Helper function to convert values with a `draft` property into a failed Effect with a RestAPIError if the `draft` property is true. This is useful for handling cases where a resource is in draft state and should not be accessible through the public API, allowing us to return a consistent error response.
- *
- * @param error The error message to use if the value is a draft.
- * @returns An Effect that fails with a RestAPIError if the value has a `draft` property that is true, or succeeds with the value otherwise.
+ * Filters categories based on the provided name and parent.
  */
-const draftMeansFail =
-	(error: string) =>
-	<T extends { draft?: boolean }>(val: T): Effect.Effect<T, RestAPIError, never> =>
-		val.draft ? Effect.fail(new RestAPIError({ error })) : Effect.succeed(val);
+const filterCategories =
+	(name?: string, parent?: number) => (categories: readonly tsPageDataCategoriesSelect[]) => {
+		let filteredCategories = categories;
+		if (name) {
+			filteredCategories = filteredCategories.filter((category) => category.name.includes(name));
+		}
+		if (parent) {
+			filteredCategories = filteredCategories.filter((category) => category.parent === parent);
+		}
+		return filteredCategories;
+	};
 
 /**
- * REST API v1 Public Handler
+ * Filters tags based on the provided name.
  */
-export const RestApiPublicHandler = HttpApiBuilder.group(
+const filterTags = (name?: string) => (tags: readonly tsPageDataTagsSelect[]) => {
+	let filteredTags = tags;
+	if (name) {
+		filteredTags = filteredTags.filter((tag) => tag.name.includes(name));
+	}
+	return filteredTags;
+};
+
+/**
+ * Filters folders based on the provided name and parent.
+ */
+const filterFolders = (name?: string, parent?: string) => (folders: readonly FolderListItem[]) => {
+	let filteredFolders = folders;
+	if (name) {
+		filteredFolders = filteredFolders.filter((folder) => folder.name.includes(name));
+	}
+	if (parent) {
+		filteredFolders = filteredFolders.filter((folder) => folder.parent === parent);
+	}
+	return filteredFolders;
+};
+
+/**
+ * Filters pages based on the provided author, parent folder, slug, and title.
+ */
+const filterPages =
+	({
+		author,
+		parentFolder,
+		slug,
+		title,
+	}: {
+		author?: string;
+		parentFolder?: string;
+		slug?: string;
+		title?: string;
+	}) =>
+	(pages: readonly CombinedPageData[] | readonly MetaOnlyPageData[]) => {
+		let filteredPages = pages;
+		if (author) {
+			filteredPages = filteredPages.filter((page) => page.authorId === author);
+		}
+		if (parentFolder) {
+			filteredPages = filteredPages.filter((page) => page.parentFolder === parentFolder);
+		}
+		if (slug) {
+			filteredPages = filteredPages.filter((page) => page.slug.includes(slug));
+		}
+		if (title) {
+			filteredPages = filteredPages.filter((page) => page.title.includes(title));
+		}
+		// This type cast fixes a type mismatch with the return type expected by the handler (SDK return type provides both CombinedPageData and MetaOnlyPageData)
+		return filteredPages as readonly CombinedPageData[];
+	};
+
+/**
+ * Base effect for public handlers, combining the SDK and REST API enablement check.
+ */
+const basePublicEffect = Effect.all([StudioCMSSDK, isRestApiEnabled]);
+
+/**
+ * Public handlers for the REST API.
+ */
+export const publicHandlers = HttpApiBuilder.group(
 	StudioCMSRestApiV1Spec,
 	'restV1Public',
 	(handlers) =>
 		handlers
-			.handle(
-				'getCategory',
-				Effect.fn(({ path: { id } }) => {
-					if (!restAPIEnabled) {
-						return Effect.fail(new RestAPIError({ error: 'Endpoint not found' }));
-					}
-					return SDKCore.pipe(
-						Effect.flatMap((sdk) => sdk.GET.categories.byId(id)),
-						Effect.flatMap(undefinedMeansFail('Category not found')),
-						Effect.catchTags(sharedDBErrors)
-					);
-				})
+			.handle('getCategory', ({ params: { id } }) =>
+				basePublicEffect.pipe(
+					Effect.flatMap(([{ GET }]) => GET.categories.byId(id)),
+					Effect.flatMap(undefinedMeansFail('Category not found')),
+					Effect.provide(SDKCoreLayer),
+					Effect.catchTags(sdkCatchErrors)
+				)
 			)
-			.handle(
-				'getCategories',
-				Effect.fn(({ urlParams: { name, parent } }) => {
-					if (!restAPIEnabled) {
-						return Effect.fail(new RestAPIError({ error: 'Endpoint not found' }));
-					}
-					return SDKCore.pipe(
-						Effect.flatMap((sdk) => sdk.GET.categories.getAll()),
-						Effect.map((categories) => {
-							let filteredCategories = categories;
-							if (name) {
-								filteredCategories = filteredCategories.filter((category) =>
-									category.name.includes(name)
-								);
-							}
-							if (parent) {
-								filteredCategories = filteredCategories.filter(
-									(category) => category.parent === parent
-								);
-							}
-							return filteredCategories;
-						}),
-						Effect.catchTags(sharedDBErrors)
-					);
-				})
+			.handle('getCategories', ({ query: { name, parent } }) =>
+				basePublicEffect.pipe(
+					Effect.flatMap(([{ GET }]) => GET.categories.getAll()),
+					Effect.map(filterCategories(name, parent)),
+					Effect.provide(SDKCoreLayer),
+					Effect.catchTags(sdkCatchErrors)
+				)
 			)
-			.handle(
-				'getFolder',
-				Effect.fn(({ path: { id } }) => {
-					if (!restAPIEnabled) {
-						return Effect.fail(new RestAPIError({ error: 'Endpoint not found' }));
-					}
-					return SDKCore.pipe(
-						Effect.flatMap((sdk) => sdk.GET.folder(id)),
-						Effect.flatMap(undefinedMeansFail('Folder not found')),
-						Effect.catchTags(sharedDBErrors)
-					);
-				})
+			.handle('getTag', ({ params: { id } }) =>
+				basePublicEffect.pipe(
+					Effect.flatMap(([{ GET }]) => GET.tags.byId(id)),
+					Effect.flatMap(undefinedMeansFail('Tag not found')),
+					Effect.provide(SDKCoreLayer),
+					Effect.catchTags(sdkCatchErrors)
+				)
 			)
-			.handle(
-				'getFolders',
-				Effect.fn(({ urlParams: { name, parent } }) => {
-					if (!restAPIEnabled) {
-						return Effect.fail(new RestAPIError({ error: 'Endpoint not found' }));
-					}
-					return SDKCore.pipe(
-						Effect.flatMap((sdk) => sdk.GET.folderList()),
-						Effect.map((folders) => {
-							let filteredFolders = folders;
-							if (name) {
-								filteredFolders = filteredFolders.filter((folder) => folder.name.includes(name));
-							}
-							if (parent) {
-								filteredFolders = filteredFolders.filter((folder) => folder.parent === parent);
-							}
-							return filteredFolders;
-						}),
-						Effect.catchTags(sharedDBErrors)
-					);
-				})
+			.handle('getTags', ({ query: { name } }) =>
+				basePublicEffect.pipe(
+					Effect.flatMap(([{ GET }]) => GET.tags.getAll()),
+					Effect.map(filterTags(name)),
+					Effect.provide(SDKCoreLayer),
+					Effect.catchTags(sdkCatchErrors)
+				)
 			)
-			.handle(
-				'getPage',
-				Effect.fn(({ path: { id } }) => {
-					if (!restAPIEnabled) {
-						return Effect.fail(new RestAPIError({ error: 'Endpoint not found' }));
-					}
-					return SDKCore.pipe(
-						Effect.flatMap((sdk) => sdk.GET.page.byId(id)),
-						Effect.flatMap(undefinedMeansFail('Page not found')),
-						Effect.flatMap(draftMeansFail('Page not found')),
-						Effect.catchTags({
-							...sharedDBErrors,
-							...sharedPageCollectionErrors,
-						})
-					);
-				})
+			.handle('getFolder', ({ params: { id } }) =>
+				basePublicEffect.pipe(
+					Effect.flatMap(([{ GET }]) => GET.folder(id)),
+					Effect.flatMap(undefinedMeansFail('Folder not found')),
+					Effect.provide(SDKCoreLayer),
+					Effect.catchTags(sdkCatchErrors)
+				)
 			)
-			.handle(
-				'getPages',
-				Effect.fn(({ urlParams: { author, parentFolder, slug, title } }) => {
-					if (!restAPIEnabled) {
-						return Effect.fail(new RestAPIError({ error: 'Endpoint not found' }));
-					}
-					return SDKCore.pipe(
-						Effect.flatMap((sdk) => sdk.GET.pages()),
-						Effect.map((pages) => {
-							let filteredPages = pages;
-							if (title) {
-								filteredPages = filteredPages.filter((page) => page.title.includes(title));
-							}
-							if (slug) {
-								filteredPages = filteredPages.filter((page) => page.slug.includes(slug));
-							}
-							if (author) {
-								filteredPages = filteredPages.filter((page) => page.authorId === author);
-							}
-							if (parentFolder) {
-								filteredPages = filteredPages.filter((page) => page.parentFolder === parentFolder);
-							}
-							return filteredPages;
-						}),
-						Effect.catchTags({
-							...sharedDBErrors,
-							...sharedPageCollectionErrors,
-						})
-					);
-				})
+			.handle('getFolders', ({ query: { name, parent } }) =>
+				basePublicEffect.pipe(
+					Effect.flatMap(([{ GET }]) => GET.folderList()),
+					Effect.map(filterFolders(name, parent)),
+					Effect.provide(SDKCoreLayer),
+					Effect.catchTags(sdkCatchErrors)
+				)
 			)
-			.handle(
-				'getTag',
-				Effect.fn(({ path: { id } }) => {
-					if (!restAPIEnabled) {
-						return Effect.fail(new RestAPIError({ error: 'Endpoint not found' }));
-					}
-					return SDKCore.pipe(
-						Effect.flatMap((sdk) => sdk.GET.tags.byId(id)),
-						Effect.flatMap(undefinedMeansFail('Tag not found')),
-						Effect.catchTags(sharedDBErrors)
-					);
-				})
+			.handle('getPage', ({ params: { id } }) =>
+				basePublicEffect.pipe(
+					Effect.flatMap(([{ GET }]) => GET.page.byId(id)),
+					Effect.flatMap(undefinedMeansFail('Page not found')),
+					Effect.flatMap(draftMeansFail('Page not found')),
+					Effect.provide(SDKCoreLayer),
+					Effect.catchTags(sdkCatchErrors)
+				)
 			)
-			.handle(
-				'getTags',
-				Effect.fn(({ urlParams: { name } }) => {
-					if (!restAPIEnabled) {
-						return Effect.fail(new RestAPIError({ error: 'Endpoint not found' }));
-					}
-					return SDKCore.pipe(
-						Effect.flatMap((sdk) => sdk.GET.tags.getAll()),
-						Effect.map((tags) => {
-							let filteredTags = tags;
-							if (name) {
-								filteredTags = filteredTags.filter((tag) => tag.name.includes(name));
-							}
-							return filteredTags;
-						}),
-						Effect.catchTags(sharedDBErrors)
-					);
-				})
+			.handle('getPages', ({ query }) =>
+				basePublicEffect.pipe(
+					Effect.flatMap(([{ GET }]) => GET.pages()),
+					Effect.map(filterPages(query)),
+					Effect.provide(SDKCoreLayer),
+					Effect.catchTags(sdkCatchErrors)
+				)
 			)
 );

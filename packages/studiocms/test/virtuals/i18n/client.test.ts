@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import * as allure from 'allure-js-commons';
+import { AsyncResult, Atom } from 'effect/reactivity';
 import { beforeEach, describe, expect, test } from 'vitest';
 import {
 	baseTranslation,
@@ -24,10 +25,10 @@ describe(parentSuiteName, () => {
 
 		await allure.step('Creating translation element and updating text', async () => {
 			const key = Object.keys(baseTranslation)[0] as keyof typeof baseTranslation;
-			const messages = {
-				subscribe: (fn: (comp: any) => void) => fn({ [key]: 'Translated Text' }),
-			};
-			// @ts-expect-error mocking messages
+			const messages = Object.assign(
+				Atom.make(() => AsyncResult.success({ [key]: 'Translated Text' })),
+				{ i18n: undefined as never }
+			);
 			const Translation = makeTranslation(key, messages);
 			customElements.define('test-translation', Translation);
 			const el = document.createElement('test-translation');

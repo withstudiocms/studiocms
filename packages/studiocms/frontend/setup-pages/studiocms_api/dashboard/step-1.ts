@@ -1,13 +1,13 @@
-import { SDKCore } from 'studiocms:sdk';
+import { SDKCoreLayer } from 'studiocms:runtime';
+import { StudioCMSSDK } from '@withstudiocms/sdk';
+import { Effect } from 'effect';
 import {
 	AllResponse,
 	createEffectAPIRoutes,
 	createJsonResponse,
-	Effect,
-	genLogger,
 	OptionsResponse,
 	readAPIContextJson,
-} from '@withstudiocms/effect';
+} from 'effectify/astro';
 
 const HERO_IMAGE =
 	'https://images.unsplash.com/photo-1707343843982-f8275f3994c5?q=80&w=1032&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDF8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D';
@@ -15,9 +15,9 @@ const HERO_IMAGE =
 export const { ALL, OPTIONS, POST } = createEffectAPIRoutes(
 	{
 		POST: (ctx) =>
-			genLogger('studiocms:first-time-setup:step-1:POST')(function* () {
+			Effect.gen(function* () {
 				const [sdk, reqData] = yield* Effect.all([
-					SDKCore,
+					StudioCMSSDK,
 					readAPIContextJson<{
 						title: string;
 						description: string;
@@ -115,7 +115,7 @@ export const { ALL, OPTIONS, POST } = createEffectAPIRoutes(
 				yield* sdk.INIT.ghostUser();
 
 				return createJsonResponse({ message: 'Success' }, { status: 200 });
-			}),
+			}).pipe(Effect.provide(SDKCoreLayer)),
 		OPTIONS: () => Effect.try(() => OptionsResponse({ allowedMethods: ['POST'] })),
 		ALL: () => Effect.try(() => AllResponse()),
 	},

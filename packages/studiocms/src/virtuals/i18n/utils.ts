@@ -19,16 +19,6 @@ export interface TranslationRecord {
 export type LanguageFlagIdentifier = `lang-${string}` | string;
 
 /**
- * Imports a translation file dynamically and returns it as a TranslationRecordEntry.
- *
- * @param path - The path to the translation file.
- * @returns A promise that resolves to the imported translation record.
- */
-export const importTranslation = (path: string): Promise<TranslationRecordEntry> => {
-	return import(/* @vite-ignore */ path) as Promise<TranslationRecordEntry>;
-};
-
-/**
  * Builds a record of available translations that pass the threshold check.
  *
  * @param availableKeys - An array of available translation file keys.

@@ -1,7 +1,7 @@
 import type { AvailableIcons } from 'studiocms:ui/icons';
+import { defaultSanitizeOptions } from '@withstudiocms/component-registry';
 import type { AstroIntegration, AstroIntegrationLogger } from 'astro';
-import { ParseResult } from 'effect';
-import * as Schema from 'effect/Schema';
+import { Effect, Result, Schema, Struct } from 'effect';
 import { SyncFunctionSchema } from 'effectify/schemas';
 import type { SanitizeOptions } from 'ultrahtml/transformers/sanitize';
 import { availableTranslationFileKeys } from '../virtuals/i18n/v-files.js';
@@ -50,6 +50,9 @@ export const SanitizeOptionsSchema = Schema.declare(
 		identifier: 'SanitizeOptionsSchema',
 		description: 'Schema for validating SanitizeOptions objects used in plugin configurations.',
 	}
+).pipe(
+	Schema.withDecodingDefault(Effect.succeed(defaultSanitizeOptions)),
+	Schema.withConstructorDefault(Effect.succeed(defaultSanitizeOptions))
 );
 
 /**
@@ -113,32 +116,13 @@ export const AstroIntegrationLoggerSchema = Schema.declare(
  *
  * This schema checks if the provided input is a string and if it exists in the list of available translation file keys, ensuring that only valid translation keys are used in plugin configurations.
  */
-export const I18nKeySchema = Schema.transformOrFail(Schema.String, Schema.String, {
-	strict: true,
-	decode: (input, _options, ast) => {
-		// Check if the input is a string
-		if (typeof input !== 'string') {
-			return ParseResult.fail(
-				new ParseResult.Type(ast, input, 'Expected a string for I18nKeySchema')
-			);
-		}
-
-		// Check if the input is one of the available translation file keys
-		if (!availableTranslationFileKeys.includes(input)) {
-			return ParseResult.fail(
-				new ParseResult.Type(
-					ast,
-					input,
-					`Invalid translation key. Expected one of: ${availableTranslationFileKeys.join(', ')}`
-				)
-			);
-		}
-
-		// If the input is valid, return it as a successful parse result
-		return ParseResult.succeed(input);
-	},
-	encode: (output) => ParseResult.succeed(output),
-}).annotations({
+export const I18nKeySchema = Schema.String.check(
+	Schema.makeFilter((input) =>
+		availableTranslationFileKeys.includes(input)
+			? undefined
+			: `Invalid translation key. Expected one of: ${availableTranslationFileKeys.join(', ')}`
+	)
+).annotate({
 	title: 'I18nKeySchema',
 	identifier: 'I18nKeySchema',
 	description:
@@ -148,73 +132,76 @@ export const I18nKeySchema = Schema.transformOrFail(Schema.String, Schema.String
 /**
  * A Union schema for validating date and time format options
  */
-export const LongShortUndefined = Schema.Union(Schema.Literal('long', 'short'), Schema.Undefined);
+export const LongShortUndefined = Schema.Union([
+	Schema.Literals(['long', 'short']),
+	Schema.Undefined,
+]);
 
 /**
  * A Union schema for validating date and time format options
  */
-export const LongShortNarrowUndefined = Schema.Union(LongShortUndefined, Schema.Literal('narrow'));
+export const LongShortNarrowUndefined = Schema.Union([
+	LongShortUndefined,
+	Schema.Literal('narrow'),
+]);
 
 /**
  * A Union schema for validating date and time format options
  */
-export const Numeric2Digit = Schema.Literal('numeric', '2-digit');
+export const Numeric2Digit = Schema.Literals(['numeric', '2-digit']);
 
 /**
  * A Union schema for validating date and time format options
  */
-export const Numeric2DigitUndefined = Schema.Union(Numeric2Digit, Schema.Undefined);
+export const Numeric2DigitUndefined = Schema.Union([Numeric2Digit, Schema.Undefined]);
 
 /**
  * A Union schema for validating date and time format options
  */
-export const TZOffsets = Schema.Literal('shortOffset', 'longOffset');
+export const TZOffsets = Schema.Literals(['shortOffset', 'longOffset']);
 
 /**
  * A Union schema for validating date and time format options
  */
-export const TZGenerics = Schema.Literal('shortGeneric', 'longGeneric');
+export const TZGenerics = Schema.Literals(['shortGeneric', 'longGeneric']);
 
 /**
  * A Union schema for validating date and time format options
  */
-export const TZName = Schema.Union(LongShortUndefined, TZOffsets, TZGenerics);
+export const TZName = Schema.Union([LongShortUndefined, TZOffsets, TZGenerics]);
 
 /**
  * A Union schema for validating date and time format options
  */
-export const BestFitUndefined = Schema.Union(Schema.Literal('best fit'), Schema.Undefined);
+export const BestFitUndefined = Schema.Union([Schema.Literal('best fit'), Schema.Undefined]);
 
 /**
  * A Effect schema for validating date and time format options within StudioCMS.
  *
  * This Schema mirrors the JavaScript Intl.DateTimeFormatOptions type, allowing for validation of date and time formatting options used in the StudioCMS dashboard configuration, ensuring that the provided options adhere to the expected structure and values for date and time formatting.
  */
-export class DateTimeFormatOptions extends Schema.Class<DateTimeFormatOptions>(
-	'DateTimeFormatOptions'
-)(
-	{
-		localeMatcher: Schema.optional(Schema.Union(BestFitUndefined, Schema.Literal('lookup'))),
-		weekday: Schema.optional(LongShortNarrowUndefined),
-		era: Schema.optional(LongShortNarrowUndefined),
-		year: Schema.optional(Numeric2DigitUndefined),
-		month: Schema.optional(Schema.Union(Numeric2Digit, LongShortNarrowUndefined)),
-		day: Schema.optional(Numeric2DigitUndefined),
-		hour: Schema.optional(Numeric2DigitUndefined),
-		minute: Schema.optional(Numeric2DigitUndefined),
-		second: Schema.optional(Numeric2DigitUndefined),
-		timeZoneName: Schema.optional(TZName),
-		formatMatcher: Schema.optional(Schema.Union(BestFitUndefined, Schema.Literal('basic'))),
-		hour12: Schema.optional(Schema.Union(Schema.Boolean, Schema.Undefined)),
-		timeZone: Schema.optional(Schema.Union(Schema.String, Schema.Undefined)),
-	},
-	{
+export const DateTimeFormatOptions = Schema.Struct({
+	localeMatcher: Schema.optional(Schema.Union([BestFitUndefined, Schema.Literal('lookup')])),
+	weekday: Schema.optional(LongShortNarrowUndefined),
+	era: Schema.optional(LongShortNarrowUndefined),
+	year: Schema.optional(Numeric2DigitUndefined),
+	month: Schema.optional(Schema.Union([Numeric2Digit, LongShortNarrowUndefined])),
+	day: Schema.optional(Numeric2DigitUndefined),
+	hour: Schema.optional(Numeric2DigitUndefined),
+	minute: Schema.optional(Numeric2DigitUndefined),
+	second: Schema.optional(Numeric2DigitUndefined),
+	timeZoneName: Schema.optional(TZName),
+	formatMatcher: Schema.optional(Schema.Union([BestFitUndefined, Schema.Literal('basic')])),
+	hour12: Schema.optional(Schema.Union([Schema.Boolean, Schema.Undefined])),
+	timeZone: Schema.optional(Schema.Union([Schema.String, Schema.Undefined])),
+})
+	.mapFields(Struct.map(Schema.mutableKey))
+	.annotate({
 		title: 'DateTimeFormatOptions',
 		description:
 			'JavaScript Intl.DateTimeFormatOptions options for formatting dates and times in the dashboard.',
 		identifier: 'DateTimeFormatOptions',
-	}
-) {}
+	});
 
 /**
  * A schema for validating email addresses in StudioCMS.
@@ -230,23 +217,14 @@ export class DateTimeFormatOptions extends Schema.Class<DateTimeFormatOptions>(
  * //    ^ result: Effect<string, ParseResult.ParseError, never>
  * ```
  */
-export const ValidEmailSchema = Schema.transformOrFail(Schema.String, Schema.String, {
-	strict: true,
-	decode: (input, _options, ast) => {
+export const ValidEmailSchema = Schema.String.check(
+	Schema.makeFilter((input) => {
 		const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-		if (!emailRegex.test(input)) {
-			return ParseResult.fail(
-				new ParseResult.Type(
-					ast,
-					input,
-					'Invalid email format, expected a valid email address. (e.g., example@example.com)'
-				)
-			);
-		}
-		return ParseResult.succeed(input);
-	},
-	encode: (output) => ParseResult.succeed(output),
-}).annotations({
+		return emailRegex.test(input)
+			? undefined
+			: 'Invalid email format, expected a valid email address. (e.g., example@example.com)';
+	})
+).annotate({
 	title: 'ValidEmailSchema',
 	identifier: 'ValidEmailSchema',
 	description:
@@ -273,7 +251,7 @@ export type ValidationResultSuccess<T> = {
  */
 export type ValidationResultFailure = {
 	success: false;
-	error: ParseResult.ParseError;
+	error: Schema.SchemaError;
 };
 
 /**
@@ -290,9 +268,9 @@ export type ValidationResult<T> = ValidationResultSuccess<T> | ValidationResultF
  * @returns True if the email is valid according to the ValidEmailSchema, or a string error message if it is invalid.
  */
 export const isValidEmail = (email: string): ValidationResult<string> => {
-	const result = Schema.decodeEither(ValidEmailSchema)(email);
-	if (result._tag === 'Left') {
-		return { success: false, error: result.left };
+	const result = Schema.decodeUnknownResult(ValidEmailSchema)(email);
+	if (Result.isFailure(result)) {
+		return { success: false, error: result.failure };
 	}
-	return { success: true, data: email };
+	return { success: true, data: result.success };
 };

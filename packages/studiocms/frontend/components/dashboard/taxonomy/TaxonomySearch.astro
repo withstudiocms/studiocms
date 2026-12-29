@@ -33,18 +33,24 @@ const t = useTranslations(lang, '@studiocms/dashboard:content-sidebar');
         $i18n,
         baseTranslation,
         updateElmPlaceholder,
+        registry,
     } from "studiocms:i18n/client";
-    import { dashboardClient } from "studiocms:client/apiClients";
-    import * as Effect from "effect/Effect";
+    import { AsyncResult } from "effect/reactivity";
+    import { dashboardClient } from "../../../scripts/apiClient";
+    import { Effect } from "effect";
+    import type { TaxonomyNode } from "@withstudiocms/api-spec/dashboard/schemas";
 
     const currentPage = "@studiocms/dashboard:content-sidebar";
 
     const i18n = $i18n(currentPage, baseTranslation[currentPage]);
 
-    i18n.subscribe((comp) => {
+    registry.subscribe(i18n, (comp) => {
+        if (!AsyncResult.isSuccess(comp)) {
+            return;
+        }
         updateElmPlaceholder(
             "taxonomy-search",
-            comp["input-placeholder-search"],
+            comp.value["input-placeholder-search"],
         );
     });
 
@@ -57,19 +63,6 @@ const t = useTranslations(lang, '@studiocms/dashboard:content-sidebar');
 
     const treeRenderEl = $<HTMLElement>(`#${treeRenderElId}`);
     const searchOutputEl = $<HTMLDivElement>(`#${searchOutputElId}`);
-
-    interface TaxonomyNode {
-        readonly id: number;
-        readonly name: string;
-        readonly slug: string;
-        readonly description: string;
-        readonly meta: {
-            readonly [x: string]: unknown;
-        };
-        readonly parent: number | null | undefined;
-        readonly children: readonly TaxonomyNode[];
-        readonly type: "category" | "tag";
-    }
 
     type SearchList = readonly TaxonomyNode[];
 
@@ -92,20 +85,15 @@ const t = useTranslations(lang, '@studiocms/dashboard:content-sidebar');
     }
 
     async function getSearchList(): Promise<SearchList> {
-        return await Effect.runPromise(
-            Effect.orElse(
-                dashboardClient.pipe(
-                    Effect.flatMap((client) =>
-                        client.taxonomy.taxonomySearch({}),
-                    ),
-                    Effect.tapError(Effect.logError),
-                ),
-                () =>
-                    Effect.log(
-                        "Failed to fetch search list, returning empty array",
-                    ).pipe(Effect.as([] as SearchList)),
+        const program = dashboardClient.pipe(
+            Effect.flatMap((client) =>
+                client.taxonomy.taxonomySearch(),
             ),
-        );
+            Effect.tapError(Effect.logError),
+            Effect.catch(() => Effect.succeed([] as SearchList))
+        ) as Effect.Effect<SearchList, never, never>;
+
+        return await Effect.runPromise(program);
     }
 
     function clearSearchParams(innerSidebarItemsSearch: HTMLDivElement) {

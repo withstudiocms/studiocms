@@ -1,8 +1,13 @@
 // Storage File Browser Web Component
-import { integrationsClient } from 'studiocms:client/apiClients';
-import { IntegrationsAPIError } from '@withstudiocms/api-spec/integrations';
-import * as Cause from 'effect/Cause';
-import * as Effect from 'effect/Effect';
+
+import { site } from 'astro:config/client';
+import {
+	IntegrationsAPIError,
+	StudioCMSIntegrationsApiSpec,
+} from '@withstudiocms/api-spec/integrations';
+import { Cause, Effect } from 'effect';
+import { FetchHttpClient } from 'effect/http';
+import { HttpApiClient } from 'effect/http-api';
 
 interface StorageFile {
 	key: string;
@@ -145,7 +150,6 @@ class StorageFileBrowser extends HTMLElement {
 	private modalId!: string;
 	private contentId!: string;
 	private isUploading = false;
-	private apiEndpoint = '/studiocms_api/integrations/storage/manager';
 	private pendingFiles: File[] = [];
 	private fileToDelete: StorageFile | null = null;
 	private fileToRename: StorageFile | null = null;
@@ -171,6 +175,13 @@ class StorageFileBrowser extends HTMLElement {
 			}
 		}) as EventListener);
 	}
+
+	/**
+	 * Integrations API client
+	 */
+	private integrationsClient = HttpApiClient.make(StudioCMSIntegrationsApiSpec, {
+		baseUrl: site,
+	}).pipe(Effect.provide(FetchHttpClient.layer));
 
 	/**
 	 * Helper to select single element within shadow DOM
@@ -624,7 +635,7 @@ class StorageFileBrowser extends HTMLElement {
 			let value = '';
 
 			if (this.returnType === 'url') {
-				const response = await integrationsClient.pipe(
+				const response = await this.integrationsClient.pipe(
 					Effect.flatMap((client) =>
 						client.storageManager.storageManager({
 							payload: {
@@ -672,7 +683,7 @@ class StorageFileBrowser extends HTMLElement {
 		content.innerHTML = `<div class="storage-browser-loading" role="status">${this.t('testingConnection')}</div>`;
 
 		try {
-			const response = await integrationsClient.pipe(
+			const response = await this.integrationsClient.pipe(
 				Effect.flatMap((client) =>
 					client.storageManager.storageManager({
 						payload: { action: 'test' },
@@ -758,7 +769,7 @@ class StorageFileBrowser extends HTMLElement {
 		content.innerHTML = `<div class="storage-browser-loading">${this.t('loadingFiles')}</div>`;
 
 		try {
-			const files = await integrationsClient.pipe(
+			const files = await this.integrationsClient.pipe(
 				Effect.flatMap((client) =>
 					client.storageManager.storageManager({
 						payload: {
@@ -1484,7 +1495,7 @@ class StorageFileBrowser extends HTMLElement {
 		content.innerHTML = `<div class="storage-browser-loading" role="status">${this.t('deletingFile')}</div>`;
 
 		try {
-			await integrationsClient.pipe(
+			await this.integrationsClient.pipe(
 				Effect.flatMap((client) =>
 					client.storageManager.storageManager({
 						payload: {
@@ -1531,7 +1542,7 @@ class StorageFileBrowser extends HTMLElement {
 			const newPrefix = `${this.currentPath + sanitized}/`;
 
 			// Get all files in the folder
-			const files = await integrationsClient.pipe(
+			const files = await this.integrationsClient.pipe(
 				Effect.flatMap((client) =>
 					client.storageManager.storageManager({
 						payload: {
@@ -1558,7 +1569,7 @@ class StorageFileBrowser extends HTMLElement {
 				const relativePath = file.key.substring(oldPrefix.length);
 				const newKey = newPrefix + relativePath;
 
-				const response = await integrationsClient.pipe(
+				const response = await this.integrationsClient.pipe(
 					Effect.flatMap((client) =>
 						client.storageManager.storageManager({
 							payload: {
@@ -1610,7 +1621,7 @@ class StorageFileBrowser extends HTMLElement {
 			const prefix = `${this.currentPath + folderName}/`;
 
 			// Get all files in the folder
-			const files = await integrationsClient.pipe(
+			const files = await this.integrationsClient.pipe(
 				Effect.flatMap((client) =>
 					client.storageManager.storageManager({
 						payload: {
@@ -1634,7 +1645,7 @@ class StorageFileBrowser extends HTMLElement {
 
 			// Delete each file in the folder
 			for (const file of files) {
-				const response = await integrationsClient.pipe(
+				const response = await this.integrationsClient.pipe(
 					Effect.flatMap((client) =>
 						client.storageManager.storageManager({
 							payload: {
@@ -1693,7 +1704,7 @@ class StorageFileBrowser extends HTMLElement {
 			const folderKey = `${this.currentPath}${sanitized}/.folder`;
 
 			// Create a placeholder file to establish the folder (same as index.astro)
-			const response = await integrationsClient.pipe(
+			const response = await this.integrationsClient.pipe(
 				Effect.flatMap((client) =>
 					client.storageManager.storageManagerUpload({
 						headers: {
@@ -1847,7 +1858,7 @@ class StorageFileBrowser extends HTMLElement {
 		const payload = Buffer.from(await file.arrayBuffer());
 
 		// Upload directly using PUT endpoint
-		const response = await integrationsClient.pipe(
+		const response = await this.integrationsClient.pipe(
 			Effect.flatMap((client) =>
 				client.storageManager.storageManagerUpload({
 					headers: {
@@ -2034,7 +2045,7 @@ class StorageFileBrowser extends HTMLElement {
 				action: 'rename',
 			});
 
-			const response = await integrationsClient.pipe(
+			const response = await this.integrationsClient.pipe(
 				Effect.flatMap((client) =>
 					client.storageManager.storageManager({
 						payload: {
@@ -2168,7 +2179,7 @@ class StorageFileBrowser extends HTMLElement {
 		);
 
 		try {
-			const fileUrl = await integrationsClient.pipe(
+			const fileUrl = await this.integrationsClient.pipe(
 				Effect.flatMap((client) =>
 					client.storageManager.storageManager({
 						payload: { action: 'publicUrl', key: file.key },

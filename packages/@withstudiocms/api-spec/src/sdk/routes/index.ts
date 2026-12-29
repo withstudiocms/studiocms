@@ -1,6 +1,5 @@
 import { HttpApiEndpoint } from 'effect/http-api';
 import { Description, Summary, Title } from 'effect/http-api/OpenApi';
-import { AstroLocalsMiddleware } from '../../middleware';
 import { SDKAPIError } from '../errors';
 import {
 	FullChangelogPayloadSchema,
@@ -68,7 +67,6 @@ export const updateLatestVersionCacheGet = HttpApiEndpoint.get(
 		}),
 	}
 )
-	.middleware(AstroLocalsMiddleware)
 	.annotate(Title, 'Update Latest Version Cache')
 	.annotate(Summary, 'Update the latest version cache.')
 	.annotate(Description, 'Triggers an update of the latest version cache for the StudioCMS SDK.');
@@ -93,7 +91,6 @@ export const renderMarkdown = HttpApiEndpoint.post('renderMarkdown', '/render', 
 	payload: RenderMarkdownPayloadSchema,
 	query: RenderMarkdownParamsSchema,
 })
-	.middleware(AstroLocalsMiddleware)
 	.annotate(Title, 'Render Markdown')
 	.annotate(Summary, 'Render Markdown to HTML.')
 	.annotate(Description, 'Renders the provided Markdown content to HTML format.');
@@ -108,7 +105,6 @@ export const userListItems = HttpApiEndpoint.post('userListItems', '/user-list-i
 	}),
 	payload: UserListItemsPayloadSchema,
 })
-	.middleware(AstroLocalsMiddleware)
 	.annotate(Title, 'Get User List Items')
 	.annotate(Summary, 'Retrieve a list of user items for the SDK.')
 	.annotate(Description, 'Retrieves a list of user items that can be used in the SDK.');

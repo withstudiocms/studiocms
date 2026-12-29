@@ -1,41 +1,72 @@
+import routeConfig from 'virtual:studiocms/route-config';
 import { RestAPIError } from '@withstudiocms/api-spec/rest-api';
+import { Effect } from 'effect';
 
 /**
- * Shared database error handlers for the REST API. These handlers convert common database-related errors into consistent RestAPIError responses, allowing for cleaner and more maintainable error handling across all endpoints that interact with the database.
+ * Checks if the REST API is enabled.
+ * Fails with a RestAPIError if it is disabled.
  */
-export const sharedDBErrors = {
-	DBCallbackFailure: () => new RestAPIError({ error: 'Database callback failed' }),
+export const isRestApiEnabled: Effect.Effect<void, RestAPIError, never> = routeConfig.restAPIEnabled
+	? Effect.void
+	: Effect.fail(new RestAPIError({ error: 'REST API is disabled' }));
+
+/**
+ * Fails with a RestAPIError if the value is undefined.
+ */
+export const undefinedMeansFail =
+	(error: string) =>
+	<T>(val: T | undefined): Effect.Effect<T, RestAPIError, never> =>
+		val === undefined ? Effect.fail(new RestAPIError({ error })) : Effect.succeed(val);
+
+/**
+ * Fails with a RestAPIError if the value has a draft flag set to true.
+ */
+export const draftMeansFail =
+	(error: string) =>
+	<T extends { draft?: boolean }>(val: T): Effect.Effect<T, RestAPIError, never> =>
+		val.draft ? Effect.fail(new RestAPIError({ error })) : Effect.succeed(val);
+
+/**
+ * Catches SDK errors and maps them to REST API errors.
+ */
+export const sdkCatchErrors = {
 	DBClientInitializationError: () =>
-		new RestAPIError({ error: 'Database client initialization failed' }),
-	NotFoundError: () => new RestAPIError({ error: 'Resource not found' }),
-	QueryError: () => new RestAPIError({ error: 'Database query failed' }),
-	QueryParseError: () => new RestAPIError({ error: 'Database query parsing failed' }),
-	SDKInitializationError: () => new RestAPIError({ error: 'SDK initialization failed' }),
+		new RestAPIError({ error: 'Database client initialization error' }),
+	SDKInitializationError: () => new RestAPIError({ error: 'SDK initialization error' }),
+	StudioCMSSDKError: () => new RestAPIError({ error: 'StudioCMS SDK error' }),
 };
 
 /**
- * Shared notification error handlers for the REST API. These handlers convert common notification-related errors into consistent RestAPIError responses, allowing for cleaner and more maintainable error handling across all endpoints that involve sending notifications.
+ * Catches notifier errors and maps them to REST API errors.
  */
-export const sharedNotifierErrors = {
-	ConfigError: () => new RestAPIError({ error: 'Configuration error during notification sending' }),
-	SMTPError: () => new RestAPIError({ error: 'SMTP error during notification sending' }),
-	UnknownException: () =>
-		new RestAPIError({ error: 'An unknown error occurred during notification sending' }),
+export const notifierCatchErrors = {
+	'effectify/smtp.SMTPError': () => new RestAPIError({ error: 'SMTP error' }),
+	TemplateEngineError: () => new RestAPIError({ error: 'Template engine error' }),
+	StudioCMSCoreError: () => new RestAPIError({ error: 'StudioCMS core error' }),
 };
 
 /**
- * Shared page collection error handlers for the REST API. These handlers convert common errors that can occur during the collection of pages for operations like category deletion into consistent RestAPIError responses, allowing for cleaner and more maintainable error handling in endpoints that involve complex data collection and manipulation.
+ * Combines SDK and notifier catch errors into a single object.
  */
-export const sharedPageCollectionErrors = {
-	ParseError: () => new RestAPIError({ error: 'Failed to parse data during page collection' }),
-	FolderTreeError: () =>
-		new RestAPIError({
-			error: 'Failed to retrieve folder tree during page collection',
-		}),
-	CollectorError: () =>
-		new RestAPIError({
-			error: 'Failed to collect necessary data during page collection',
-		}),
-	PaginateError: () =>
-		new RestAPIError({ error: 'Failed to paginate data during page collection' }),
+export const sdkAndNotifierCatchErrors = {
+	...sdkCatchErrors,
+	...notifierCatchErrors,
+};
+
+/**
+ * Catches AuthKit errors and maps them to REST API errors.
+ */
+export const authKitCatchErrors = {
+	'@withstudiocms/auth-kit/src/errors.CheckIfUnsafeError': () =>
+		new RestAPIError({ error: 'Unsafe user fields detected' }),
+	'@withstudiocms/auth-kit/src/errors.EncryptionError': () =>
+		new RestAPIError({ error: 'Encryption error occurred' }),
+	'@withstudiocms/auth-kit/src/errors.PasswordError': () =>
+		new RestAPIError({ error: 'Password error occurred' }),
+	'@withstudiocms/auth-kit/src/errors.SessionError': () =>
+		new RestAPIError({ error: 'Session error occurred' }),
+	'@withstudiocms/auth-kit/src/errors.UserError': () =>
+		new RestAPIError({ error: 'User error occurred' }),
+	'effectify/scrypt.ScryptError': () => new RestAPIError({ error: 'Scrypt error occurred' }),
+	HttpClientError: () => new RestAPIError({ error: 'HTTP client error occurred' }),
 };

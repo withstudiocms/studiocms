@@ -1,6 +1,6 @@
+import { glob } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { glob } from 'tinyglobby';
 import type { PluginTranslations } from '../schemas/plugins/i18n.js';
 
 /**
@@ -15,9 +15,7 @@ export async function loadJsTranslations(path: string, base: string): Promise<Pl
 
 	const translationsDir = fileURLToPath(new URL(path, base));
 
-	const availableTranslationFiles = await glob('**/*.js', { cwd: translationsDir });
-
-	for (const file of availableTranslationFiles) {
+	for await (const file of glob('**/*.js', { cwd: translationsDir })) {
 		const alias = file.replace(/\.js$/, '');
 		const translation = await import(
 			/* @vite-ignore */ pathToFileURL(join(translationsDir, file)).href

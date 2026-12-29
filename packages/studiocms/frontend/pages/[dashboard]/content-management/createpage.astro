@@ -1,10 +1,10 @@
 ---
 import { useTranslations } from 'studiocms:i18n';
-import { setDataContext } from '@withstudiocms/effect/astro/data-middleware';
-import BrowserInputArray from '#frontend/components/shared/storage-manager/BrowserInputArray.astro';
+import { setDataContextEntries } from 'effectify/astro/data-middleware';
 import CreatePage from '../../../components/dashboard/content-mgmt/CreatePage.astro';
 import InnerSidebarElement from '../../../components/dashboard/content-mgmt/InnerSidebarElement.astro';
 import PageHeader from '../../../components/dashboard/content-mgmt/PageHeader.astro';
+import BrowserInputArray from '../../../components/shared/storage-manager/BrowserInputArray.astro';
 import Layout from '../../../layouts/DashboardLayout.astro';
 
 const { siteConfig: config, defaultLang: lang, security } = Astro.locals.StudioCMS;
@@ -13,14 +13,10 @@ const currentUser = security?.userSessionData ?? null;
 
 const t = useTranslations(lang, '@studiocms/dashboard:content-index');
 
-setDataContext(Astro, {
-	key: 'x-required-role',
-	value: 'editor',
-});
-setDataContext(Astro, {
-	key: 'x-redirect-url',
-	value: Astro.locals.StudioCMS.routeMap.mainLinks.dashboardIndex,
-});
+setDataContextEntries(Astro, [
+	{ key: 'x-required-role', value: 'editor' },
+	{ key: 'x-redirect-url', value: Astro.locals.StudioCMS.routeMap.mainLinks.dashboardIndex },
+]);
 ---
 
 <Layout
@@ -55,20 +51,25 @@ setDataContext(Astro, {
     baseTranslation,
     defaultLang,
     documentUpdater,
+    registry,
   } from "studiocms:i18n/client";
+  import { AsyncResult } from "effect/reactivity";
 
   let lang = defaultLang;
 
   const currentPage = "@studiocms/dashboard:content-index";
 
-  $localeSettings.subscribe((locale) => {
+  registry.subscribe($localeSettings, (locale) => {
     lang = locale || defaultLang;
   });
 
   const i18n = $i18n(currentPage, baseTranslation[currentPage]);
 
-  i18n.subscribe((comp) => {
-    documentUpdater(comp, lang);
+  registry.subscribe(i18n, (val) => {
+    if (AsyncResult.isSuccess(val)) {
+      const comp = val.value;
+      documentUpdater(comp, lang);
+    }
   });
 </script>
 

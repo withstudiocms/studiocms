@@ -1,8 +1,7 @@
 import { root } from 'astro:config/server';
 import { db } from 'studiocms:config';
 import { createConnectionFromConfig } from 'virtual:studiocms/db-studio/connection';
-import { runEffect } from '@withstudiocms/effect';
-import type { ConfigError, Effect } from 'effect';
+import { type Config, Effect } from 'effect';
 import type BaseDriver from './drivers/base.js';
 import tursoConfig from './env/libsql.js';
 import mysqlConfig from './env/mysql.js';
@@ -19,7 +18,7 @@ export * from './type.js';
  * @returns {Promise<JsonConnectionConfig>} The database dialect configuration.
  */
 async function getDialectConfig(): Promise<JsonConnectionConfig> {
-	let configEffect: Effect.Effect<JsonConnectionConfig, ConfigError.ConfigError, never>;
+	let configEffect: Effect.Effect<JsonConnectionConfig, Config.ConfigError, never>;
 
 	switch (db.dialect) {
 		case 'libsql': {
@@ -40,7 +39,7 @@ async function getDialectConfig(): Promise<JsonConnectionConfig> {
 	}
 
 	try {
-		const config = await runEffect(configEffect);
+		const config = await Effect.runPromise(configEffect);
 		return config;
 	} catch (error) {
 		throw new Error(`Failed to retrieve database configuration: ${(error as Error).message}`);

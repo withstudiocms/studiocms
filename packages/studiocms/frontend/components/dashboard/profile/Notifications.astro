@@ -3,12 +3,13 @@ import type { UserSessionData } from 'studiocms:auth/lib/types';
 import { useTranslations } from 'studiocms:i18n';
 import { Mailer } from 'studiocms:mailer';
 import { notificationTypes } from 'studiocms:notifier';
-import type { DynamicConfigEntry, StudioCMSSiteConfig } from 'studiocms:sdk/types';
+import { runtime } from 'studiocms:runtime';
 import { Button } from 'studiocms:ui/components/button';
 import { Card } from 'studiocms:ui/components/card';
 import { Icon } from 'studiocms:ui/components/icon';
 import { Toggle } from 'studiocms:ui/components/toggle';
-import { Effect } from '@withstudiocms/effect';
+import type { DynamicConfigEntry, StudioCMSSiteConfig } from '@withstudiocms/sdk/types';
+import { Effect } from 'effect';
 
 interface Props {
 	currentUser: UserSessionData | null;
@@ -41,8 +42,9 @@ let isNotificationsEnabled = false;
 const { enableMailer } = siteConfig.data;
 
 if (enableMailer) {
-	const test = await Effect.runPromise(Mailer.verifyMailConnection.pipe(Mailer.Provide));
-
+	const test = await runtime.runPromise(
+		Mailer.pipe(Effect.flatMap((client) => client.verifyMailConnection))
+	);
 	if ('message' in test) {
 		isNotificationsEnabled = true;
 	}
@@ -144,7 +146,9 @@ type TKey = Parameters<typeof t>[0];
         baseTranslation,
         makeTranslation,
         updateToggleElmLabel,
+        registry,
     } from "studiocms:i18n/client";
+    import { AsyncResult } from "effect/reactivity";
 
     const currentPage = "@studiocms/dashboard:profile-notifications";
 
@@ -169,10 +173,13 @@ type TKey = Parameters<typeof t>[0];
         ...notifications.admin,
     ];
 
-    i18n.subscribe((comp) => {
+    registry.subscribe(i18n, (comp) => {
+        if (!AsyncResult.isSuccess(comp)) {
+            return;
+        }
         for (const entry of allNotifications) {
             if (!document.getElementById(`label-${entry}`)) continue;
-            updateToggleElmLabel(entry, comp[entry as keyof typeof comp]);
+            updateToggleElmLabel(entry, comp.value[entry as keyof typeof comp.value]);
         }
     });
 
@@ -190,11 +197,8 @@ type TKey = Parameters<typeof t>[0];
         getEnabledNotificationCheckboxes,
         formatNotificationOptions,
     } from "studiocms:notifier/client";
-    import {
-        dashboardClient,
-        dashboardSharedCatchTags,
-    } from "studiocms:client/apiClients";
-    import * as Effect from "effect/Effect";
+    import { dashboardClient } from "../../../scripts/apiClient";
+    import { Effect } from "effect";
 
     const form = document.getElementById(
         "notifications-form",
@@ -230,7 +234,7 @@ type TKey = Parameters<typeof t>[0];
                     },
                 }),
             ),
-            Effect.catchTags(dashboardSharedCatchTags),
+            Effect.catch((err) => Effect.succeed({ ok: false, error: err.message })),
             Effect.runPromise,
         );
 

@@ -6,11 +6,11 @@ import { isDefaultManager } from 'studiocms:storage-manager/name';
 import { Button } from 'studiocms:ui/components/button';
 import { Card } from 'studiocms:ui/components/card';
 import { Icon } from 'studiocms:ui/components/icon';
-import { setDataContext } from '@withstudiocms/effect/astro/data-middleware';
+import { setDataContextEntries } from 'effectify/astro/data-middleware';
 import { getConfig } from '#db-studio/config';
-import ComponentRegistryUI from '#frontend/components/shared/ComponentRegistryUI.astro';
-import StorageFileBrowser from '#frontend/components/shared/storage-manager/StorageFileBrowser.astro';
 import PageHeader from '../../components/dashboard/PageHeader.astro';
+import ComponentRegistryUI from '../../components/shared/ComponentRegistryUI.astro';
+import StorageFileBrowser from '../../components/shared/storage-manager/StorageFileBrowser.astro';
 import Layout from '../../layouts/DashboardLayout.astro';
 
 const { siteConfig: config, defaultLang: lang, security } = Astro.locals.StudioCMS;
@@ -23,14 +23,10 @@ const userConfig = getConfig();
 // Get component registry data
 const registryData = getRegistryComponents();
 
-setDataContext(Astro, {
-	key: 'x-required-role',
-	value: 'owner',
-});
-setDataContext(Astro, {
-	key: 'x-redirect-url',
-	value: Astro.locals.StudioCMS.routeMap.mainLinks.dashboardIndex,
-});
+setDataContextEntries(Astro, [
+	{ key: 'x-required-role', value: 'owner' },
+	{ key: 'x-redirect-url', value: Astro.locals.StudioCMS.routeMap.mainLinks.dashboardIndex },
+]);
 ---
 
 <Layout
@@ -225,7 +221,9 @@ setDataContext(Astro, {
             documentUpdater,
             makeTranslation,
             pageHeaderUpdater,
+            registry,
         } from "studiocms:i18n/client";
+        import { AsyncResult } from "effect/reactivity";
 
         // Utility function to select elements
         const $ = (selector: string) => document.querySelector(selector);
@@ -242,19 +240,22 @@ setDataContext(Astro, {
 
         let copiedToClipboardText = "Copied!";
 
-        $localeSettings.subscribe((locale) => {
-            lang = locale || defaultLang;
+        registry.subscribe($localeSettings, (val) => {
+            lang = val || defaultLang;
         });
 
-        i18n.subscribe((comp) => {
-            documentUpdater(comp, lang);
-            pageHeaderUpdater(comp.header);
-            copiedToClipboardText = comp["copied-to-clipboard"];
+        registry.subscribe(i18n, (val) => {
+            if (AsyncResult.isSuccess(val)) {
+                const comp = val.value;
+                documentUpdater(comp, lang);
+                pageHeaderUpdater(comp.header);
+                copiedToClipboardText = comp["copied-to-clipboard"];
 
-            $("#file-browser-url-input")?.setAttribute(
-                "placeholder",
-                comp["file-manager-url-input-placeholder"],
-            );
+                $("#file-browser-url-input")?.setAttribute(
+                    "placeholder",
+                    comp["file-manager-url-input-placeholder"],
+                );
+            }
         });
 
         if (!customElements.get("t-system-management")) {

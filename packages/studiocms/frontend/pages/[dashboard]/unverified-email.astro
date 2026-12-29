@@ -2,7 +2,7 @@
 import '../../styles/404.css';
 import { useTranslations } from 'studiocms:i18n';
 import { Button } from 'studiocms:ui/components/button';
-import { setDataContext } from '@withstudiocms/effect/astro/data-middleware';
+import { setDataContext } from 'effectify/astro/data-middleware';
 import Layout from '../../layouts/DashboardLayout.astro';
 
 const { siteConfig: config, defaultLang: lang, security } = Astro.locals.StudioCMS;
@@ -98,11 +98,8 @@ setDataContext(Astro, {
 
 <script>
   import { toast } from "studiocms:ui/components/toaster/client";
-  import {
-    dashboardClient,
-    dashboardSharedCatchTags,
-  } from "studiocms:client/apiClients";
-  import * as Effect from "effect/Effect";
+  import { dashboardClient } from "../../scripts/apiClient";
+  import { Effect } from "effect";
 
   document.getElementById("back-button")!.addEventListener("click", () => {
     window.location.href = "/";
@@ -127,7 +124,7 @@ setDataContext(Astro, {
           },
         }),
       ),
-      Effect.catchTags(dashboardSharedCatchTags),
+      Effect.catch((err) => Effect.succeed({ error: err.message })),
       Effect.runPromise,
     );
 
@@ -158,7 +155,9 @@ setDataContext(Astro, {
     defaultLang,
     documentUpdater,
     makeTranslation,
+    registry
   } from "studiocms:i18n/client";
+  import { AsyncResult } from "effect/reactivity";
 
   const currentPage = "@studiocms/dashboard:unverifiedEmail";
 
@@ -166,12 +165,14 @@ setDataContext(Astro, {
 
   const i18n = $i18n(currentPage, baseTranslation[currentPage]);
 
-  $localeSettings.subscribe((locale) => {
-    lang = locale || defaultLang;
+  registry.subscribe($localeSettings, (val) => {
+    lang = val || defaultLang;
   });
 
-  i18n.subscribe((comp) => {
-    documentUpdater(comp, lang);
+  registry.subscribe(i18n, (val) => {
+    if (AsyncResult.isSuccess(val)) {
+      documentUpdater(val.value, lang);
+    }
   });
 
   if (!customElements.get("t-unverified")) {

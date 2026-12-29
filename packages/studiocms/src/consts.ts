@@ -6,13 +6,13 @@ import {
 	type AvailablePermissionRanks,
 	availablePermissionRanks,
 } from '@withstudiocms/auth-kit/types';
+import { stripLeadingAndTrailingSlashes } from '@withstudiocms/internal_helpers/pathGenerators';
 import type { AstroConfig } from 'astro';
 import { Duration } from 'effect';
 import type { RobotsConfig } from './integrations/robots/schema.js';
 import { stripIconify } from './utils/stripIconify.js';
 import type { LanguageFlagIdentifier } from './virtuals/i18n/config.js';
 import { makeAPIRoute } from './virtuals/lib/makeAPIRoute.js';
-import { stripLeadingAndTrailingSlashes } from './virtuals/lib/pathGenerators.js';
 
 /**
  * Paths to search for the StudioCMS config file,
@@ -21,11 +21,48 @@ import { stripLeadingAndTrailingSlashes } from './virtuals/lib/pathGenerators.js
 export const configPaths = [
 	'studiocms.config.js',
 	'studiocms.config.mjs',
-	'studiocms.config.cjs',
 	'studiocms.config.ts',
 	'studiocms.config.mts',
-	'studiocms.config.cts',
 ];
+
+/**
+ * The following are the known oauth plugins that are exported from the `@studiocms/oauth` package.
+ * These are exported as `@studiocms/oauth/<provider>` and are not available as standalone packages.
+ */
+export const oAuthPlugins = ['auth0', 'discord', 'github', 'google'];
+
+/**
+ * The following are the known oauth aliases that map to their respective package specifiers.
+ */
+export const PluginOAuthAliases = oAuthPlugins.map(
+	(provider) => [provider, `@studiocms/oauth/${provider}`] as const
+);
+
+/**
+ * The following are the known oauth specifiers that have their subpath preserved in the generated import.
+ */
+export const PluginOAuthSpecifiers = new Set<string>(
+	PluginOAuthAliases.map(([, specifier]) => specifier)
+);
+
+/**
+ * The following are the known aliases for StudioCMS plugins.
+ */
+export const PluginAliases = new Map<string, string>([
+	['blog', '@studiocms/blog'],
+	['cloudinary', '@studiocms/cloudinary-image-service'],
+	['html', '@studiocms/html'],
+	['markdoc', '@studiocms/markdoc'],
+	['md', '@studiocms/md'],
+	['mdx', '@studiocms/mdx'],
+	['wysiwyg', '@studiocms/wysiwyg'],
+	...PluginOAuthAliases,
+]);
+
+/**
+ * The following are the known scopes for StudioCMS packages.
+ */
+export const StudioCMSScopes = ['@studiocms', '@withstudiocms'];
 
 /**
  * StudioCMS Site Config Table Entry ID
@@ -153,17 +190,6 @@ export const makeDashboardRoute = (route?: string) => {
 };
 
 /**
- * Default values for the StudioCMS Markdown configuration.
- * This configuration is used to set up the default behavior of Markdown rendering in StudioCMS.
- */
-export const StudioCMSMarkdownDefaults = {
-	flavor: 'studiocms' as const,
-	autoLinkHeadings: false,
-	callouts: false as const,
-	discordSubtext: false,
-};
-
-/**
  * Partial configuration object for Astro's image settings.
  *
  * This constant defines allowed remote image patterns for Astro,
@@ -193,21 +219,6 @@ export const AstroConfigImageSettings: Partial<AstroConfig['image']> = {
 	],
 };
 
-const optimizeDepsInclude = [
-	'@effect/platform',
-	'@effect/platform/OpenApi',
-	'@effect/platform/HttpApi',
-	'@effect/platform/HttpApiError',
-	'@effect/platform/HttpApiGroup',
-	'@effect/platform-node',
-	'effect',
-	'effect/Effect',
-	'effect/Schema',
-	'effect/Context',
-	'effect/Predicate',
-	'effect/Record',
-];
-
 /**
  * Partial Vite configuration settings for Astro projects.
  *
@@ -230,7 +241,13 @@ export const AstroConfigViteSettings: Partial<AstroConfig['vite']> = {
 		},
 	},
 	optimizeDeps: {
-		include: optimizeDepsInclude,
+		include: [
+			'@effect/platform-node',
+			'effect',
+			'effect/reactivity',
+			'effect/http',
+			'effect/http-api',
+		],
 	},
 };
 

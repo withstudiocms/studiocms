@@ -1,47 +1,47 @@
-import * as Schema from 'effect/Schema';
+import { Schema, Struct } from 'effect';
 
-export const Spider360 = Schema.Literal('360Spider', '360Spider-Image', '360Spider-Video');
-export const HaoSouSpider = Schema.Literal('HaoSouSpider');
-export const AdsBotGoogle = Schema.Literal(
+export const Spider360 = Schema.Literals(['360Spider', '360Spider-Image', '360Spider-Video']);
+export const HaoSouSpider = Schema.Literals(['HaoSouSpider']);
+export const AdsBotGoogle = Schema.Literals([
 	'AdsBot-Google',
 	'AdsBot-Google-Mobile',
-	'AdsBot-Google-Mobile-Apps'
-);
-export const Googlebot = Schema.Literal(
+	'AdsBot-Google-Mobile-Apps',
+]);
+export const Googlebot = Schema.Literals([
 	'Googlebot',
 	'Googlebot-Image',
 	'Googlebot-Mobile',
 	'Googlebot-News',
-	'Googlebot-Video'
-);
+	'Googlebot-Video',
+]);
 export const MediapartnersGoogle = Schema.Literal('Mediapartners-Google');
 export const adidxbot = Schema.Literal('adidxbot');
 export const bingbot = Schema.Literal('bingbot');
 export const BingPreview = Schema.Literal('BingPreview');
 export const MicrosoftPreview = Schema.Literal('MicrosoftPreview');
-export const msnbot = Schema.Literal('msnbot', 'msnbot-media');
-export const Applebot = Schema.Literal('Applebot', 'AppleNewsBot');
-export const Baiduspider = Schema.Literal(
+export const msnbot = Schema.Literals(['msnbot', 'msnbot-media']);
+export const Applebot = Schema.Literals(['Applebot', 'AppleNewsBot']);
+export const Baiduspider = Schema.Literals([
 	'Baiduspider',
 	'Baiduspider-image',
 	'Baiduspider-mobile',
 	'Baiduspider-news',
-	'Baiduspider-video'
-);
-export const coccoc = Schema.Literal('coccoc', 'coccocbot-image', 'coccocbot-web');
-export const DuckDuckBot = Schema.Literal('DuckDuckBot', 'DuckDuckGo-Favicons-Bot');
-export const facebook = Schema.Literal('facebookcatalog', 'facebookexternalhit', 'Facebot');
+	'Baiduspider-video',
+]);
+export const coccoc = Schema.Literals(['coccoc', 'coccocbot-image', 'coccocbot-web']);
+export const DuckDuckBot = Schema.Literals(['DuckDuckBot', 'DuckDuckGo-Favicons-Bot']);
+export const facebook = Schema.Literals(['facebookcatalog', 'facebookexternalhit', 'Facebot']);
 export const gooblog = Schema.Literal('gooblog');
 export const ichiro = Schema.Literal('ichiro');
-export const Sogou = Schema.Literal(
+export const Sogou = Schema.Literals([
 	'Sogou blog',
 	'Sogou inst spider',
 	'Sogou News Spider',
 	'Sogou Orion spider',
 	'Sogou spider2',
-	'Sogou web spider'
-);
-export const Yandex = Schema.Literal('Yandex', 'YandexMobileBot');
+	'Sogou web spider',
+]);
+export const Yandex = Schema.Literals(['Yandex', 'YandexMobileBot']);
 export const AlgoliaCrawler = Schema.Literal('Algolia Crawler');
 export const BublupBot = Schema.Literal('BublupBot');
 export const CCBot = Schema.Literal('CCBot');
@@ -78,7 +78,7 @@ export const YoudaoBot = Schema.Literal('YoudaoBot');
 /**
  * Union of all supported search engine bots for the robots.txt configuration.
  */
-export const SearchEngines = Schema.Union(
+export const SearchEngines = Schema.Union([
 	Spider360,
 	HaoSouSpider,
 	AdsBotGoogle,
@@ -129,74 +129,81 @@ export const SearchEngines = Schema.Union(
 	Yeti,
 	YioopBot,
 	yooSchemaBot,
-	YoudaoBot
-);
+	YoudaoBot,
+]);
 
 /**
  * Utility Union Schema for allowing either a single string or an array of strings, used for the allow and disallow fields in the robots.txt policy configuration.
  */
-export const StringArrayUnion = Schema.Union(Schema.String, Schema.Array(Schema.String));
+export const StringArrayUnion = Schema.Union([
+	Schema.String,
+	Schema.mutable(Schema.Array(Schema.String)),
+]);
 
 /**
  * Union of all user agents that can be specified in the robots.txt policy configuration, including the wildcard "*" to apply to all user agents.
  */
-export const UserAgentSchema = Schema.Union(Schema.Literal('*'), SearchEngines);
+export const UserAgentSchema = Schema.Union([Schema.Literal('*'), SearchEngines]);
 
 /**
  * Schema for defining the options for a robots.txt policy, including user agents, allowed and disallowed paths, crawl delay, and clean parameters.
  */
 export const PolicyOptionsSchema = Schema.Struct({
 	userAgent: Schema.optional(
-		Schema.Union(UserAgentSchema, Schema.Array(UserAgentSchema))
-	).annotations({
+		Schema.Union([UserAgentSchema, Schema.Array(UserAgentSchema)])
+	).annotate({
 		description:
 			'User Agent - Specify the user agent(s) that the policy applies to. This can be a single user agent, an array of user agents, or the wildcard "*" to apply to all user agents.',
 	}),
-	allow: Schema.optional(StringArrayUnion).annotations({
+	allow: Schema.optional(StringArrayUnion).annotate({
 		description:
 			'Allow - Specify the paths that are allowed for the specified user agents. This can be a single path or an array of paths.',
 	}),
-	disallow: Schema.optional(StringArrayUnion).annotations({
+	disallow: Schema.optional(StringArrayUnion).annotate({
 		description:
 			'Disallow - Specify the paths that are disallowed for the specified user agents. This can be a single path or an array of paths.',
 	}),
-	crawlDelay: Schema.optional(Schema.Number).annotations({
+	crawlDelay: Schema.optional(Schema.Number).annotate({
 		description:
 			'Crawl Delay - Specify the crawl delay in seconds for the specified user agents. This tells search engine bots how many seconds to wait between requests to the server.',
 	}),
-	cleanParam: Schema.optional(StringArrayUnion).annotations({
+	cleanParam: Schema.optional(StringArrayUnion).annotate({
 		description:
 			'Clean Param - Specify URL parameters that should be ignored by search engine bots when crawling the site. This can help prevent duplicate content issues caused by URL parameters.',
 	}),
-}).annotations({
-	title: 'Policy Options Schema',
-	description:
-		'Schema for defining the options for a robots.txt policy, including user agents, allowed and disallowed paths, crawl delay, and clean parameters.',
-	identifier: 'PolicyOptions',
-});
+})
+	.mapFields(Struct.map(Schema.mutableKey))
+	.annotate({
+		title: 'Policy Options Schema',
+		description:
+			'Schema for defining the options for a robots.txt policy, including user agents, allowed and disallowed paths, crawl delay, and clean parameters.',
+		identifier: 'PolicyOptions',
+	});
 
 /**
  * Robots.txt configuration schema, which includes options for host, sitemap, and an array of policy options.
  */
 export const RobotsTXTConfigSchema = Schema.Struct({
-	host: Schema.optional(Schema.Union(Schema.String, Schema.Boolean)).annotations({
+	host: Schema.optional(Schema.Union([Schema.String, Schema.Boolean])).annotate({
 		description:
 			'Host - Specify the preferred domain for the site. This can be a string (e.g., "www.example.com") or a boolean (true to use the current domain, false to omit the Host directive).',
 	}),
-	sitemap: Schema.optional(Schema.Union(StringArrayUnion, Schema.Boolean)).annotations({
+	sitemap: Schema.optional(Schema.Union([StringArrayUnion, Schema.Boolean])).annotate({
 		description:
 			'Sitemap - Specify the URL(s) of the sitemap(s) for the site. This can be a single URL, an array of URLs, or a boolean (true to use the default sitemap location, false to omit the Sitemap directive).',
 	}),
-	policy: Schema.optional(Schema.Array(PolicyOptionsSchema)).annotations({
+	policy: Schema.optional(Schema.mutable(Schema.Array(PolicyOptionsSchema))).annotate({
 		description:
 			'Policy - An array of policy objects that define the rules for different user agents. Each policy object can specify the user agents it applies to, allowed and disallowed paths, crawl delay, and clean parameters.',
 	}),
-}).annotations({
-	title: 'Robots.txt Configuration Schema',
-	description:
-		'Schema for configuring the robots.txt file, including host, sitemap, and policy options.',
-	identifier: 'RobotsTXTConfig',
-});
+})
+	.mapFields(Struct.map(Schema.mutableKey))
+	.annotate({
+		title: 'Robots.txt Configuration Schema',
+		description:
+			'Schema for configuring the robots.txt file, including host, sitemap, and policy options.',
+		identifier: 'RobotsTXTConfig',
+	});
 
 /**
  * Type for the Robots TXT Search Engine Bots, which includes all supported search engine bots for the robots.txt configuration.

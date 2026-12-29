@@ -1,7 +1,7 @@
-import { runEffect } from '@withstudiocms/effect';
 import { addVirtualImports } from '@withstudiocms/internal_helpers/astro-integration';
 import createPathResolver from '@withstudiocms/internal_helpers/pathResolver';
 import type { AstroIntegration } from 'astro';
+import { Effect } from 'effect';
 import type { DbDialectType } from '../../db/index.js';
 import { KyselyTableManager } from '../../db/plugins.js';
 import { buildTranslations, loadJsTranslations } from '../../plugins.js';
@@ -87,12 +87,11 @@ export const studioCMSAnalyticsPlugin = (opts: { driverDialect: DbDialectType })
 		hooks: {
 			'studiocms:astro-config': async ({ addIntegrations }) => {
 				// Get the database client for the specified dialect.
-				const dbClient = await runEffect(getAnalyticsDbClient(opts.driverDialect));
+				const dbClient = await Effect.runPromise(getAnalyticsDbClient(opts.driverDialect));
 
 				// Initialize the table manager
 				const tableManager = new KyselyTableManager(dbClient.db, {
 					tableDefinition: StudioCMSMetricTableDefinition,
-					logLabel: 'studiocms:analytics',
 				});
 
 				// Ensure the metrics table exists

@@ -2,30 +2,35 @@
 import { type UiLanguageKeys, useTranslations } from 'studiocms:i18n';
 import pluginList from 'studiocms:plugins';
 import { renderAugments } from 'studiocms:plugins/augments';
-import { runSDK, SDKCoreJs } from 'studiocms:sdk';
+import { runtime } from 'studiocms:runtime';
 import { Card } from 'studiocms:ui/components/card';
 import { Input } from 'studiocms:ui/components/input';
 import { Select } from 'studiocms:ui/components/select';
 import { TabItem, Tabs } from 'studiocms:ui/components/tabs';
-import { Effect } from '@withstudiocms/effect';
-import StorageInput from '#frontend/components/shared/storage-manager/StorageInput.astro';
+import { StudioCMSSDK } from '@withstudiocms/sdk';
+import { Effect } from 'effect';
+import StorageInput from '../../shared/storage-manager/StorageInput.astro';
 import PageTypeHandler from './PageTypeHandler.astro';
 import { createSelectOptions, pageTypeOptions, trueFalse } from './shared.js';
 
 const pluginFields = pluginList.flatMap(({ pageTypes }) => pageTypes ?? []);
 
-const [folderList, categories, tags] = await runSDK(
-	Effect.all([
-		SDKCoreJs.GET.folderList(),
-		SDKCoreJs.GET.categories.getAll(),
-		SDKCoreJs.GET.tags.getAll(),
-	])
+const [parentFolderOptions, categories, tags] = await runtime.runPromise(
+	StudioCMSSDK.pipe(
+		Effect.flatMap((client) =>
+			Effect.all([
+				client.GET.folderList().pipe(
+					Effect.map((folderList) =>
+						folderList.map(({ id: value, name: label }) => ({ value, label }))
+					),
+					Effect.map((folders) => [{ value: 'null', label: 'None' }, ...folders])
+				),
+				client.GET.categories.getAll(),
+				client.GET.tags.getAll(),
+			])
+		)
+	)
 );
-
-const parentFolderOptions = [
-	{ value: 'null', label: 'None' },
-	...folderList.map(({ id: value, name: label }) => ({ value, label })),
-];
 
 interface Props {
 	lang: UiLanguageKeys;
@@ -257,7 +262,9 @@ const preselectedParentFolder = searchParams.get('parent-folder') ?? 'null';
     updateSelectOptions,
     updateTabLabel,
     updateTrueFalseSelectOptions,
+    registry,
   } from "studiocms:i18n/client";
+  import { AsyncResult } from "effect/reactivity";
   import { $augmentI18n } from "studiocms:i18n/plugins";
 
   const currentPage = "@studiocms/dashboard:content-page";
@@ -266,31 +273,35 @@ const preselectedParentFolder = searchParams.get('parent-folder') ?? 'null';
 
   const augmentI18n = $augmentI18n();
 
-  i18n.subscribe((comp) => {
-    updateElmLabel("page-title", comp["input-page-title"]);
-    updateElmLabel("page-slug", comp["input-page-slug"]);
-    updateElmLabel("page-description", comp["input-page-description"]);
-    updateElmLabel("page-hero-image", comp["input-page-hero-image"]);
+  registry.subscribe(i18n, (comp) => {
+    if (!AsyncResult.isSuccess(comp)) {
+        return;
+    }
+    const compValue = comp.value;
+    updateElmLabel("page-title", compValue["input-page-title"]);
+    updateElmLabel("page-slug", compValue["input-page-slug"]);
+    updateElmLabel("page-description", compValue["input-page-description"]);
+    updateElmLabel("page-hero-image", compValue["input-page-hero-image"]);
 
-    updateSelectElmLabel("page-type", comp["select-page-type"]);
-    updateSelectElmLabel("show-in-nav", comp["select-page-show-in-nav"]);
-    updateSelectElmLabel("parent-folder", comp["select-page-parent-folder"]);
-    updateSelectElmLabel("draft", comp["select-page-draft"]);
-    updateSelectElmLabel("categories", comp["select-page-categories"]);
-    updateSelectElmLabel("tags", comp["select-page-tags"]);
-    updateSelectElmLabel("show-author", comp["select-page-show-author"]);
+    updateSelectElmLabel("page-type", compValue["select-page-type"]);
+    updateSelectElmLabel("show-in-nav", compValue["select-page-show-in-nav"]);
+    updateSelectElmLabel("parent-folder", compValue["select-page-parent-folder"]);
+    updateSelectElmLabel("draft", compValue["select-page-draft"]);
+    updateSelectElmLabel("categories", compValue["select-page-categories"]);
+    updateSelectElmLabel("tags", compValue["select-page-tags"]);
+    updateSelectElmLabel("show-author", compValue["select-page-show-author"]);
     updateSelectElmLabel(
       "show-contributors",
-      comp["select-page-show-contributors"],
+      compValue["select-page-show-contributors"],
     );
-    updateSelectElmLabel("cms-plugin-augments", comp["select-augments-label"]);
+    updateSelectElmLabel("cms-plugin-augments", compValue["select-augments-label"]);
 
-    updateTabLabel("tab-label-basic-info", comp["tab-label-basic-info"]);
-    updateTabLabel("tab-label-content", comp["tab-label-content"]);
+    updateTabLabel("tab-label-basic-info", compValue["tab-label-basic-info"]);
+    updateTabLabel("tab-label-content", compValue["tab-label-content"]);
 
     const trueFalseOptions = {
-      true: comp["true-label"],
-      false: comp["false-label"],
+      true: compValue["true-label"],
+      false: compValue["false-label"],
     };
 
     updateTrueFalseSelectOptions("show-author", trueFalseOptions);
@@ -298,12 +309,15 @@ const preselectedParentFolder = searchParams.get('parent-folder') ?? 'null';
     updateTrueFalseSelectOptions("draft", trueFalseOptions);
     updateTrueFalseSelectOptions("show-in-nav", trueFalseOptions);
     updateSelectOptions("cms-plugin-augments", {
-      "no-augments": comp["no-augments"],
+      "no-augments": compValue["no-augments"],
     });
   });
 
-  augmentI18n.subscribe((comp) => {
-    const augmentKeys = Object.keys(comp || {});
+  registry.subscribe(augmentI18n, (comp) => {
+    if (!AsyncResult.isSuccess(comp)) {
+        return;
+    }
+    const augmentKeys = Object.keys(comp.value || {});
     const compTranslations = augmentKeys.reduce(
       (acc, key) => {
         acc[key] = key;
@@ -324,16 +338,11 @@ const preselectedParentFolder = searchParams.get('parent-folder') ?? 'null';
 
 <script>
   import { toast } from "studiocms:ui/components/toaster/client";
-  import * as Schema from "effect/Schema";
+  import { Effect, Schema } from "effect";
   import {
     CreatePageDataFromFormDataObjectSchema,
-    ObjectFromFormData,
   } from "../../../scripts/formdata.js";
-  import {
-    dashboardClient,
-    dashboardSharedCatchTags,
-  } from "studiocms:client/apiClients";
-  import * as Effect from "effect/Effect";
+  import { dashboardClient } from "../../../scripts/apiClient";
 
   // get the elements
   const createPageForm = document.getElementById(
@@ -379,7 +388,7 @@ const preselectedParentFolder = searchParams.get('parent-folder') ?? 'null';
 
     const response = await dashboardClient.pipe(
       Effect.flatMap((client) => client.content.createPage({ payload: createPageData })),
-      Effect.catchTags(dashboardSharedCatchTags),
+      Effect.catch((err) => Effect.succeed({ ok: false, error: err.message })),
       Effect.runPromise,
     );
 

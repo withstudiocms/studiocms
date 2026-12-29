@@ -1,57 +1,138 @@
+import { developerConfig } from 'studiocms:config';
+import routeConfig from 'virtual:studiocms/route-config';
 import { DashboardAPIError } from '@withstudiocms/api-spec/dashboard';
-import { Schema } from 'effect';
+import { CurrentUser, type LocalsSessionData } from '@withstudiocms/api-spec/middleware';
+import { Effect } from 'effect';
+import { Unauthorized } from 'effect/http-api/HttpApiError';
 
 /**
- * Shared database error handlers for the Dashboard API. These handlers convert common database-related errors into consistent DashboardAPIError responses, allowing for cleaner and more maintainable error handling across all endpoints that interact with the database.
+ * Effect that checks if the Dashboard API is enabled.
+ * Fails with a DashboardAPIError if it is not enabled.
  */
-export const sharedDBErrors = {
-	DBCallbackFailure: () => new DashboardAPIError({ error: 'Database callback failed' }),
+export const isDashboardApiEnabled: Effect.Effect<void, DashboardAPIError, never> =
+	routeConfig.dashboardAPIEnabled
+		? Effect.void
+		: Effect.fail(
+				new DashboardAPIError({
+					error: 'Dashboard API is not enabled',
+				})
+			);
+
+/**
+ * Effect that checks if the Dashboard is in demo mode.
+ * Fails with a DashboardAPIError if demo mode is enabled.
+ */
+export const isDashboardInDemoMode: Effect.Effect<void, DashboardAPIError, never> =
+	developerConfig.demoMode === true
+		? Effect.fail(
+				new DashboardAPIError({
+					error: 'Demo mode is enabled, this action is not allowed.',
+				})
+			)
+		: Effect.void;
+
+/**
+ * Roles that can be checked for authorization.
+ */
+type IsAuthorized = 'isVisitor' | 'isEditor' | 'isAdmin' | 'isOwner';
+
+/**
+ * Effect that checks if the current user is authorized for the given role.
+ * Fails with an Unauthorized error if the user is not authorized.
+ */
+export const isAuthorized = (
+	role: IsAuthorized
+): Effect.Effect<LocalsSessionData, Unauthorized, CurrentUser> =>
+	CurrentUser.pipe(
+		Effect.flatMap((userData) => {
+			const isAuthorized = userData.userPermissionLevel[role];
+			if (!userData.isLoggedIn || !userData.user || !isAuthorized)
+				return Effect.fail(new Unauthorized());
+			return Effect.succeed(userData);
+		})
+	);
+
+/**
+ * Common SDK error catch handlers.
+ */
+export const sdkCatchErrors = {
 	DBClientInitializationError: () =>
-		new DashboardAPIError({ error: 'Database client initialization failed' }),
-	NotFoundError: () => new DashboardAPIError({ error: 'Resource not found' }),
-	QueryError: () => new DashboardAPIError({ error: 'Database query failed' }),
-	QueryParseError: () => new DashboardAPIError({ error: 'Database query parsing failed' }),
-	SDKInitializationError: () => new DashboardAPIError({ error: 'SDK initialization failed' }),
-};
-
-/**
- * Shared notification error handlers for the Dashboard API. These handlers convert common notification-related errors into consistent DashboardAPIError responses, allowing for cleaner and more maintainable error handling across all endpoints that involve sending notifications.
- */
-export const sharedNotifierErrors = {
-	ConfigError: () =>
-		new DashboardAPIError({ error: 'Configuration error during notification sending' }),
-	SMTPError: () => new DashboardAPIError({ error: 'SMTP error during notification sending' }),
-	UnknownException: () =>
-		new DashboardAPIError({ error: 'An unknown error occurred during notification sending' }),
-};
-
-/**
- * Shared page collection error handlers for the Dashboard API. These handlers convert common errors that can occur during the collection of pages for operations like category deletion into consistent DashboardAPIError responses, allowing for cleaner and more maintainable error handling in endpoints that involve complex data collection and manipulation.
- */
-export const sharedPageCollectionErrors = {
-	ParseError: () => new DashboardAPIError({ error: 'Failed to parse data during page collection' }),
-	FolderTreeError: () =>
 		new DashboardAPIError({
-			error: 'Failed to retrieve folder tree during page collection',
+			error: 'Failed to initialize database client',
 		}),
-	CollectorError: () =>
+	SDKInitializationError: () =>
 		new DashboardAPIError({
-			error: 'Failed to collect necessary data during page collection',
+			error: 'Failed to initialize SDK',
 		}),
-	PaginateError: () =>
-		new DashboardAPIError({ error: 'Failed to paginate data during page collection' }),
+	StudioCMSSDKError: () =>
+		new DashboardAPIError({
+			error: 'Failed to initialize StudioCMS SDK',
+		}),
 };
 
 /**
- * Utility schema for encoding Arrays of Strings
+ * Common email verification error catch handlers.
  */
-export const StringArrayCodec = Schema.transform(Schema.String, Schema.Array(Schema.String), {
-	strict: true,
-	decode: (data) => JSON.parse(data),
-	encode: (data) => JSON.stringify(data),
-});
+export const verifyEmailCatchErrors = {
+	'effectify/smtp.SMTPError': () =>
+		new DashboardAPIError({
+			error: 'SMTP error occurred',
+		}),
+	StudioCMSCoreError: () =>
+		new DashboardAPIError({
+			error: 'StudioCMS Core error occurred',
+		}),
+};
 
 /**
- * Function that uses the String Array Schema to create a JSON.stringify like function for string arrays
+ * Catch cases for authentication kit errors.
  */
-export const encodeStringArray = Schema.encode(StringArrayCodec);
+export const authKitCatchCases = {
+	'@withstudiocms/auth-kit/src/errors.EncryptionError': () =>
+		new DashboardAPIError({ error: 'Encryption error occurred.' }),
+	'@withstudiocms/auth-kit/src/errors.SessionError': () =>
+		new DashboardAPIError({ error: 'Session error occurred.' }),
+	'@withstudiocms/auth-kit/src/errors.UserError': () =>
+		new DashboardAPIError({ error: 'User error occurred.' }),
+};
+
+/**
+ * Catch cases for create-related errors.
+ */
+export const createErrorCatchCases = {
+	TemplateEngineError: () => new DashboardAPIError({ error: 'Template engine error' }),
+	'@withstudiocms/auth-kit/src/errors.CheckIfUnsafeError': () =>
+		new DashboardAPIError({ error: 'Error verifying username/password strength' }),
+	'@withstudiocms/auth-kit/src/errors.PasswordError': () =>
+		new DashboardAPIError({ error: 'Password error' }),
+	HttpClientError: () => new DashboardAPIError({ error: 'HTTP client error' }),
+	'effectify/scrypt.ScryptError': () => new DashboardAPIError({ error: 'Scrypt error' }),
+};
+
+/**
+ * Ensures that the provided value is true.
+ */
+export const isValueTrue =
+	(error: string) =>
+	(value: boolean): Effect.Effect<boolean, DashboardAPIError, never> =>
+		value !== true
+			? Effect.fail(
+					new DashboardAPIError({
+						error,
+					})
+				)
+			: Effect.succeed(true);
+
+/**
+ * Ensures that the provided value is not undefined.
+ */
+export const isNotUndefined =
+	(error: string) =>
+	<T>(value: T | undefined): Effect.Effect<T, DashboardAPIError, never> =>
+		value === undefined
+			? Effect.fail(
+					new DashboardAPIError({
+						error,
+					})
+				)
+			: Effect.succeed(value);

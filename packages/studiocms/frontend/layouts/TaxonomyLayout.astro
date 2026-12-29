@@ -1,11 +1,12 @@
 ---
 import { useTranslations } from 'studiocms:i18n';
-import { runSDK, SDKCoreJs } from 'studiocms:sdk';
-import type { tsPageDataCategoriesSelect, tsPageDataTagsSelect } from 'studiocms:sdk/types';
+import { runtime } from 'studiocms:runtime';
+import { StudioCMSSDK } from '@withstudiocms/sdk';
+import type { tsPageDataCategoriesSelect, tsPageDataTagsSelect } from '@withstudiocms/sdk/types';
 import { Effect } from 'effect';
-import InnerSidebarElement from '#frontend/components/dashboard/taxonomy/InnerSidebarElement.astro';
-import PageHeader from '#frontend/components/dashboard/taxonomy/PageHeader.astro';
-import DashboardLayout from '#frontend/layouts/DashboardLayout.astro';
+import InnerSidebarElement from '../components/dashboard/taxonomy/InnerSidebarElement.astro';
+import PageHeader from '../components/dashboard/taxonomy/PageHeader.astro';
+import DashboardLayout from './DashboardLayout.astro';
 
 interface Props {
 	type: 'index' | 'categories' | 'tags';
@@ -28,8 +29,10 @@ const parentId = searchParams.get('parent')
 	? Number.parseInt(searchParams.get('parent') as string, 10)
 	: undefined;
 
-const [allCategories, allTags] = await runSDK(
-	Effect.all([SDKCoreJs.GET.categories.getAll(), SDKCoreJs.GET.tags.getAll()])
+const [allCategories, allTags] = await runtime.runPromise(
+	StudioCMSSDK.pipe(
+		Effect.flatMap(({ GET }) => Effect.all([GET.categories.getAll(), GET.tags.getAll()]))
+	)
 );
 
 let pageTitle: string | undefined;
@@ -135,20 +138,25 @@ if (type === 'categories') {
         defaultLang,
         documentUpdater,
         makeTranslation,
+        registry,
     } from "studiocms:i18n/client";
+    import { AsyncResult } from "effect/reactivity";
 
     let lang = defaultLang;
 
     const currentPage = "@studiocms/dashboard:taxonomy-index";
 
-    $localeSettings.subscribe((locale) => {
+    registry.subscribe($localeSettings, (locale) => {
         lang = locale || defaultLang;
     });
 
     const i18n = $i18n(currentPage, baseTranslation[currentPage]);
 
-    i18n.subscribe((comp) => {
-        documentUpdater(comp, lang);
+    registry.subscribe(i18n, (val) => {
+        if (AsyncResult.isSuccess(val)) {
+            const comp = val.value;
+            documentUpdater(comp, lang);
+        }
     });
 
     if (!customElements.get("t-taxonomy")) {

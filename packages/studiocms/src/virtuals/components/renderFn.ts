@@ -100,12 +100,14 @@ export const renderFn = async (args: RenderFnOptions) => {
 	}
 
 	// Transform the content with the new components and update renderedContent
-	renderedContent = await transformHTML(renderedContent, components);
+	renderedContent = await transformHTML(renderedContent, components, sanitizeOpts);
 
 	// Final transformation with Storage API transformer
 	// Running this last to ensure any StorageInput/StorageImage components
 	// added via augments are also transformed correctly preserving any needed storage-file:// URLs
-	renderedContent = await transformHTML(renderedContent, {}, {}, [transformStorageAPI({ site })]);
+	renderedContent = await transformHTML(renderedContent, {}, sanitizeOpts, [
+		transformStorageAPI({ site }),
+	]);
 
 	// Run Augment Post-Processors in order, passing the rendered content through each
 	if (args.postProcessorAugments && args.postProcessorAugments.length > 0) {

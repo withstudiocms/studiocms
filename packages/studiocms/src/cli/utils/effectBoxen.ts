@@ -1,6 +1,6 @@
 import _boxen from 'boxen';
-import { Effect } from '../../effect.js';
-import { StudioCMSCliError } from './errors.js';
+import { Effect } from 'effect';
+import { StudioCMSCliError } from '../errors';
 
 /**
 Creates a box in the terminal.

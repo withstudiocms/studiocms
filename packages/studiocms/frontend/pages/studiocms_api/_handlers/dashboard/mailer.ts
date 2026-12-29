@@ -1,135 +1,138 @@
-import { developerConfig } from 'studiocms:config';
 import { Mailer } from 'studiocms:mailer';
-import routeConfig from 'virtual:studiocms/route-config';
-import { HttpApiBuilder } from '@effect/platform';
+import { mailerLive } from 'studiocms:runtime';
 import { StudioCMSDashboardApiSpec } from '@withstudiocms/api-spec';
-import { CurrentUser } from '@withstudiocms/api-spec/astro-context';
-import { DashboardAPIError, type MailerSmtpConfigPayload } from '@withstudiocms/api-spec/dashboard';
+import { DashboardAPIError } from '@withstudiocms/api-spec/dashboard';
+import type { MailerSmtpConfigPayload } from '@withstudiocms/api-spec/dashboard/schemas';
 import { Effect } from 'effect';
-import type { DynamicHttpApiHandlerParams } from 'effectify/httpApi';
-import { sharedDBErrors, sharedNotifierErrors } from './_shared.js';
+import { HttpApiBuilder } from 'effect/http-api';
+import type { DynamicHttpApiHandlerParams } from 'effectify/web/http-api';
+import {
+	isAuthorized,
+	isDashboardApiEnabled,
+	isDashboardInDemoMode,
+	sdkCatchErrors,
+	verifyEmailCatchErrors,
+} from './_shared';
 
 /**
- * Check if the Dashboard API is enabled in the route configuration.
+ * Validates the SMTP port in the payload.
  */
-const dashboardAPIEnabled = routeConfig.dashboardAPIEnabled;
+const validatePayloadPort = (
+	payload: typeof MailerSmtpConfigPayload.Type
+): Effect.Effect<void, DashboardAPIError, never> => {
+	if (payload.port <= 0 || payload.port > 65535) {
+		return Effect.fail(
+			new DashboardAPIError({
+				error: 'Invalid port number',
+			})
+		);
+	}
+	return Effect.void;
+};
 
 /**
- * Shared effect for handling both setup and update mailer configuration endpoints since they have the same logic and requirements.
+ * Handles the mailer setup and update effects.
  */
-const mailerEffect = (type: 'setup' | 'update') =>
-	Effect.fn(
-		function* ({
-			payload,
-		}: DynamicHttpApiHandlerParams<{
-			payloadSchema: typeof MailerSmtpConfigPayload.Type;
-		}>) {
-			if (!dashboardAPIEnabled) {
-				return yield* new DashboardAPIError({
-					error: 'Dashboard API is disabled',
-				});
-			}
-
-			if (developerConfig.demoMode !== false) {
-				return yield* new DashboardAPIError({
-					error: 'Demo mode is enabled, this action is not allowed.',
-				});
-			}
-
-			const [mailer, userData] = yield* Effect.all([Mailer, CurrentUser]);
-
-			if (!userData.isLoggedIn || !userData.userPermissionLevel.isOwner) {
-				return yield* new DashboardAPIError({ error: 'Unauthorized' });
-			}
-
-			if (payload.port && (payload.port < 1 || payload.port > 65535)) {
-				return yield* new DashboardAPIError({ error: 'Invalid port number' });
-			}
-
-			const config = yield* mailer.createMailerConfigTable(payload);
-
-			if (!config) {
-				return yield* new DashboardAPIError({
-					error: `Failed to ${type} mailer configuration`,
-				});
-			}
-
-			return {
-				message: `Mailer configuration ${type}d successfully`,
-			};
-		},
-		Mailer.Provide,
-		Effect.catchTags({
-			...sharedDBErrors,
-			...sharedNotifierErrors,
-		})
-	);
+const mailerEffect =
+	(type: 'setup' | 'update') =>
+	({
+		payload,
+	}: DynamicHttpApiHandlerParams<{
+		payloadSchema: typeof MailerSmtpConfigPayload.Type;
+	}>) =>
+		Effect.all([
+			Mailer,
+			isDashboardApiEnabled,
+			isDashboardInDemoMode,
+			isAuthorized('isOwner'),
+			validatePayloadPort(payload),
+		]).pipe(
+			Effect.flatMap(([mailer]) =>
+				type === 'setup'
+					? mailer.createMailerConfigTable(payload).pipe(
+							Effect.catch(
+								() => new DashboardAPIError({ error: 'Failed to create mailer config' })
+							),
+							Effect.andThen(Effect.void)
+						)
+					: mailer.updateMailerConfigTable(payload).pipe(
+							Effect.flatMap((result) => {
+								if ('error' in result) {
+									return Effect.fail(
+										new DashboardAPIError({ error: 'Failed to update mailer config' })
+									);
+								}
+								return Effect.void;
+							})
+						)
+			),
+			Effect.andThen(
+				Effect.succeed({
+					message:
+						type === 'setup'
+							? 'Mailer configuration set up successfully'
+							: 'Mailer configuration updated successfully',
+				})
+			),
+			Effect.provide(mailerLive),
+			Effect.catchTags({
+				...verifyEmailCatchErrors,
+				...sdkCatchErrors,
+			})
+		);
 
 /**
- * Mailer Handlers for the Dashboard API
+ * Validates the test email address.
  */
-export const MailerHandlers = HttpApiBuilder.group(
+const isValidTestEmail = (email: string): Effect.Effect<string, DashboardAPIError, never> => {
+	const trimmedEmail = email.trim();
+	return typeof email === 'string' &&
+		trimmedEmail !== '' &&
+		/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)
+		? Effect.succeed(trimmedEmail)
+		: Effect.fail(new DashboardAPIError({ error: 'Invalid email address' }));
+};
+
+/**
+ * Mailer API handlers.
+ */
+export const mailerHandlers = HttpApiBuilder.group(
 	StudioCMSDashboardApiSpec,
 	'mailer',
 	(handlers) =>
 		handlers
 			.handle('setupMailerConfig', mailerEffect('setup'))
 			.handle('updateMailerConfig', mailerEffect('update'))
-			.handle(
-				'testEmailService',
-				Effect.fn(
-					function* ({ payload: { test_email } }) {
-						if (!dashboardAPIEnabled) {
-							return yield* new DashboardAPIError({ error: 'Dashboard API is disabled' });
-						}
-
-						if (developerConfig.demoMode !== false) {
-							return yield* new DashboardAPIError({
-								error: 'Demo mode is enabled, this action is not allowed.',
-							});
-						}
-
-						const [mailer, userData] = yield* Effect.all([Mailer, CurrentUser]);
-
-						if (!userData.isLoggedIn || !userData.userPermissionLevel.isOwner) {
-							return yield* new DashboardAPIError({ error: 'Unauthorized' });
-						}
-
-						if (typeof test_email !== 'string' || test_email.trim() === '') {
-							return yield* new DashboardAPIError({
-								error: 'Invalid form data, test_email is required',
-							});
-						}
-						const email = test_email.trim();
-						if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-							return yield* new DashboardAPIError({ error: 'Invalid email address' });
-						}
-
-						const response = yield* mailer
-							.sendMail({
-								to: test_email,
-								subject: 'StudioCMS Test Email',
-								text: 'This is a test email from StudioCMS.',
-							})
-							.pipe(
-								Effect.catchAll(
-									(err) =>
-										new DashboardAPIError({ error: `Failed to send test email: ${err.message}` })
-								)
-							);
-
-						if ('error' in response) {
-							console.error('Mailer test-email failed:', response.error);
-							return yield* new DashboardAPIError({ error: 'Failed to send test email' });
-						}
-						return {
-							message: 'Test email sent successfully',
-						};
-					},
-					Mailer.Provide,
+			.handle('testEmailService', ({ payload: { test_email } }) =>
+				Effect.all([
+					Mailer,
+					isDashboardApiEnabled,
+					isDashboardInDemoMode,
+					isAuthorized('isOwner'),
+				]).pipe(
+					Effect.flatMap(([mailer]) =>
+						isValidTestEmail(test_email).pipe(
+							Effect.flatMap((validatedEmail) =>
+								mailer
+									.sendMail({
+										to: validatedEmail,
+										subject: 'StudioCMS Test Email',
+										text: 'This is a test email from StudioCMS.',
+									})
+									.pipe(
+										Effect.flatMap((res) =>
+											'error' in res
+												? Effect.fail(new DashboardAPIError({ error: 'Failed to send test email' }))
+												: Effect.succeed({ message: 'Test email sent successfully' })
+										)
+									)
+							)
+						)
+					),
+					Effect.provide(mailerLive),
 					Effect.catchTags({
-						...sharedDBErrors,
-						...sharedNotifierErrors,
+						...verifyEmailCatchErrors,
+						...sdkCatchErrors,
 					})
 				)
 			)

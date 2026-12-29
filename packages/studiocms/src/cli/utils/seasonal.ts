@@ -1,7 +1,13 @@
+/**
+ * Represents the structure of seasonal messages.
+ */
 interface SeasonalMessages {
 	messages: string[];
 }
 
+/**
+ * Returns a seasonal message based on the current season.
+ */
 export default function getSeasonalMessages(): SeasonalMessages {
 	const season = getSeason();
 	switch (season) {
@@ -74,7 +80,14 @@ export default function getSeasonalMessages(): SeasonalMessages {
 	}
 }
 
+/**
+ * Represents the different seasons for which we have messages.
+ */
 type Season = 'spooky' | 'holiday' | 'new-year';
+
+/**
+ * Determines the current season based on the date.
+ */
 function getSeason(): Season | undefined {
 	const date = new Date();
 	const month = date.getMonth() + 1;

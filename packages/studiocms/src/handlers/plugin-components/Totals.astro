@@ -1,19 +1,28 @@
 ---
-import { runSDK, SDKCoreJs } from 'studiocms:sdk';
+import { runtime } from 'studiocms:runtime';
 import { Card } from 'studiocms:ui/components/card';
 import { Icon } from 'studiocms:ui/components/icon';
-import { Effect } from '../../effect.js';
+import { StudioCMSSDK } from '@withstudiocms/sdk';
+import type { CombinedPageData } from '@withstudiocms/sdk/types';
+import { Effect } from 'effect';
 import { allowedIdentifiers } from './utils.js';
 
-const [allPages, totalUsers] = await runSDK(
-	Effect.all([SDKCoreJs.GET.pages(true), SDKCoreJs.GET.users.all()])
+const { totalDraftPages, totalPages, totalUsers } = await runtime.runPromise(
+	StudioCMSSDK.pipe(
+		Effect.flatMap((sdk) => Effect.all([sdk.GET.pages(true), sdk.GET.users.all()])),
+		Effect.map(([pages, users]) => ({
+			pages: pages.filter((page) =>
+				allowedIdentifiers.includes(page.package)
+			) as CombinedPageData[],
+			users,
+		})),
+		Effect.map(({ pages, users }) => ({
+			totalPages: pages.length,
+			totalDraftPages: pages.filter((page) => page.draft === true).length,
+			totalUsers: users.length,
+		}))
+	)
 );
-
-// Filter out the pages that are not allowed
-const totalPages = allPages.filter((page) => allowedIdentifiers.includes(page.package));
-
-// Filter out for draft pages
-const totalDraftPages = totalPages.filter((page) => page.draft === true);
 
 const genericTranslationProps = {
 	plugin: 'studiocms',
@@ -38,7 +47,7 @@ const genericTranslationProps = {
                                 key="total-pages">Total Pages</p-translations
                             ></span
                         >
-                        <span>{totalPages.length}</span>
+                        <span>{totalPages}</span>
                     </div>
                 </div>
             </Card>
@@ -56,7 +65,7 @@ const genericTranslationProps = {
                                 key="draft-pages">Draft Pages</p-translations
                             ></span
                         >
-                        <span>{totalDraftPages.length}</span>
+                        <span>{totalDraftPages}</span>
                     </div>
                 </div>
             </Card>
@@ -74,7 +83,7 @@ const genericTranslationProps = {
                                 key="total-users">Total Users</p-translations
                             ></span
                         >
-                        <span>{totalUsers.length}</span>
+                        <span>{totalUsers}</span>
                     </div>
                 </div>
             </Card>

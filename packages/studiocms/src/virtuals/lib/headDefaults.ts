@@ -1,9 +1,9 @@
 import { extname } from 'node:path';
 import version from 'studiocms:version';
 import type { AstroGlobal } from 'astro';
+import type { HeadUserConfig } from 'effectify/schemas';
 import { lookup } from 'mrmime';
 import { StudioCMSCoreError } from '../../errors.js';
-import type { HeadUserConfig } from './head.js';
 
 /**
  * A union type representing the possible file extensions for favicon images.
@@ -56,10 +56,9 @@ const makeFavicon = (favicon: string) => {
 		const faviconType = lookup(ext);
 		return { href: faviconHref, type: faviconType };
 	}
-	throw new StudioCMSCoreError(
-		`Unsupported favicon extension: ${ext}`,
-		`The favicon must be one of the following types: ${faviconTypes.join(', ')}`
-	);
+	throw new StudioCMSCoreError({
+		message: `Unsupported favicon extension: ${ext}. The favicon must be one of the following types: ${faviconTypes.join(', ')}`,
+	});
 };
 
 /**

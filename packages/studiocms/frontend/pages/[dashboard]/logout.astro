@@ -64,7 +64,9 @@ const t = useTranslations(lang, '@studiocms/auth:logout');
 		defaultLang,
 		documentUpdater,
 		makeTranslation,
+		registry
 	} from "studiocms:i18n/client";
+	import { AsyncResult } from "effect/reactivity";
 
 	const currentPage = "@studiocms/auth:logout";
 
@@ -72,12 +74,14 @@ const t = useTranslations(lang, '@studiocms/auth:logout');
 
 	const i18n = $i18n(currentPage, baseTranslation[currentPage]);
 
-	$localeSettings.subscribe((locale) => {
+	registry.subscribe($localeSettings, (locale) => {
 		lang = locale || defaultLang;
 	});
 
-	i18n.subscribe((comp) => {
-		documentUpdater(comp, lang);
+	registry.subscribe(i18n, (val) => {
+		if (AsyncResult.isSuccess(val)) {
+			documentUpdater(val.value, lang);
+		}
 	});
 
 	if (!customElements.get("t-logout")) {

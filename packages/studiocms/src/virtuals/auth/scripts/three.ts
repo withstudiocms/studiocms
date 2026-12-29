@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/style/noNonNullAssertion: This file is using non-null assertions */
 /** biome-ignore-all lint/suspicious/noExplicitAny: This file is using explicit any types */
 
-import type { ValidImage } from '../validImages/index.js';
+import type { ValidImage } from '../../../types.js';
 
 const configElement = document.getElementById('auth-pages-config');
 const loginPageBackground =
@@ -111,7 +111,7 @@ class LazyStudioCMS3DLogo {
 				import('three/addons/loaders/GLTFLoader.js'),
 				import('three/addons/postprocessing/RenderPass.js'),
 				import('three/addons/postprocessing/EffectComposer.js'),
-				import('../validImages/index.js'),
+				import('studiocms/frontend/validImages'),
 				import('./utils/fitModelToViewport.js'),
 			]);
 

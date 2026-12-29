@@ -57,6 +57,7 @@ const t = useTranslations(lang, '@studiocms/dashboard:404');
 </Layout>
 
 <script>
+  import { AsyncResult } from "effect/reactivity";
   import {
     $i18n,
     $localeSettings,
@@ -64,6 +65,7 @@ const t = useTranslations(lang, '@studiocms/dashboard:404');
     defaultLang,
     documentUpdater,
     makeTranslation,
+    registry
   } from "studiocms:i18n/client";
 
   const currentPage = "@studiocms/dashboard:404";
@@ -72,12 +74,14 @@ const t = useTranslations(lang, '@studiocms/dashboard:404');
 
   const i18n = $i18n(currentPage, baseTranslation[currentPage]);
 
-  $localeSettings.subscribe((locale) => {
-    lang = locale || defaultLang;
+  registry.subscribe($localeSettings, (val) => {
+    lang = val || defaultLang;
   });
 
-  i18n.subscribe((comp) => {
-    documentUpdater(comp, lang);
+  registry.subscribe(i18n, (val) => {
+    if (AsyncResult.isSuccess(val)) {
+      documentUpdater(val.value, lang);
+    }
   });
 
   if (!customElements.get("t-four")) {

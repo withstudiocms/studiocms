@@ -1,4 +1,4 @@
-import { runSDK, SDKCoreJs } from 'studiocms:sdk';
+import { SDKCoreJs } from 'studiocms:sdk';
 import { UserPermissionLevel } from '@withstudiocms/auth-kit/types';
 import type { APIContext } from 'astro';
 import type {
@@ -34,7 +34,7 @@ export default class AstroContextDriver implements ContextDriverDefinition<APICo
 						}
 						const token = parts[1];
 
-						const user = await runSDK(SDKCoreJs.REST_API.tokens.verify(token));
+						const user = await SDKCoreJs.run(SDKCoreJs.REST_API.tokens.verify(token));
 
 						if (!user) {
 							return false;

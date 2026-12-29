@@ -1,5 +1,5 @@
-import { Effect } from '@withstudiocms/effect';
 import type { AstroIntegrationMiddleware, InjectedRoute } from 'astro';
+import { Effect } from 'effect';
 import {
 	flatMapProcessedConfig,
 	injectExtraRoutes,

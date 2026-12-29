@@ -2,14 +2,14 @@
 import { validImages } from 'studiocms:auth/utils/validImages';
 import dashboardGridItems from 'studiocms:components/dashboard-grid-items';
 import { useTranslations } from 'studiocms:i18n';
-import type { DynamicConfigEntry, StudioCMSSiteConfig } from 'studiocms:sdk/types';
 import { Card } from 'studiocms:ui/components/card';
 import { Divider } from 'studiocms:ui/components/divider';
 import { Input } from 'studiocms:ui/components/input';
 import { Select } from 'studiocms:ui/components/select';
 import { Toggle } from 'studiocms:ui/components/toggle';
-import StorageInput from '#frontend/components/shared/storage-manager/StorageInput.astro';
-import LoginPreview from './LoginPreview.astro';
+import type { DynamicConfigEntry, StudioCMSSiteConfig } from '@withstudiocms/sdk/types';
+import LoginPreview from '../../shared/LoginPreview.astro';
+import StorageInput from '../../shared/storage-manager/StorageInput.astro';
 
 interface Props {
 	config: DynamicConfigEntry<StudioCMSSiteConfig>;
@@ -193,7 +193,9 @@ const t = useTranslations(lang, '@studiocms/dashboard:configuration');
         updateElmLabel,
         updateSelectElmLabel,
         updateTrueFalseSelectOptions,
+        registry,
     } from "studiocms:i18n/client";
+    import { AsyncResult } from "effect/reactivity";
     import { $pluginI18n } from "studiocms:i18n/plugins";
 
     const gridItemsDataElm = document.getElementById(
@@ -228,10 +230,14 @@ const t = useTranslations(lang, '@studiocms/dashboard:configuration');
         for (const subscription of subscriptions) {
             const sub = pluginI18n(subscription.id, subscription.component);
 
-            sub.subscribe((comp) => {
+            registry.subscribe(sub, (comp) => {
+                if (!AsyncResult.isSuccess(comp)) {
+                    return;
+                }
+                const compValue = comp.value;
                 const elm = document.getElementById(subscription.selector);
                 if (elm) {
-                    elm.textContent = comp["title"];
+                    elm.textContent = compValue["title"];
                 }
             });
         }
@@ -239,30 +245,34 @@ const t = useTranslations(lang, '@studiocms/dashboard:configuration');
 
     registerGridItemSubscriptions(gridItemsList);
 
-    $localeSettings.subscribe((locale) => {
+    registry.subscribe($localeSettings, (locale) => {
         lang = locale || defaultLang;
     });
 
-    i18n.subscribe((comp) => {
-        updateElmLabel("site-title", comp["input-site-title"]);
-        updateElmLabel("site-description", comp["input-site-description"]);
-        updateElmLabel("default-og-image", comp["input-og-image"]);
-        updateElmLabel("site-icon", comp["input-site-icon"]);
-        updateElmLabel("diff-per-page", comp["input-diff-tracking-limit"]);
+    registry.subscribe(i18n, (comp) => {
+        if (!AsyncResult.isSuccess(comp)) {
+            return;
+        }
+        const compValue = comp.value;
+        updateElmLabel("site-title", compValue["input-site-title"]);
+        updateElmLabel("site-description", compValue["input-site-description"]);
+        updateElmLabel("default-og-image", compValue["input-og-image"]);
+        updateElmLabel("site-icon", compValue["input-site-icon"]);
+        updateElmLabel("diff-per-page", compValue["input-diff-tracking-limit"]);
         updateElmLabel(
             "login-page-background-custom",
-            comp["input-custom-login-page"],
+            compValue["input-custom-login-page"],
         );
         updateSelectElmLabel(
             "login-page-background",
-            comp["select-login-page-bg"],
+            compValue["select-login-page-bg"],
         );
-        updateSelectElmLabel("diff-enabled", comp["select-page-diff-tracking"]);
-        updateSelectElmLabel("enable-mailer", comp["select-smtp-mailer"]);
+        updateSelectElmLabel("diff-enabled", compValue["select-page-diff-tracking"]);
+        updateSelectElmLabel("enable-mailer", compValue["select-smtp-mailer"]);
 
         const trueFalseOptions = {
-            true: comp["true-label"],
-            false: comp["false-label"],
+            true: compValue["true-label"],
+            false: compValue["false-label"],
         };
 
         updateTrueFalseSelectOptions("diff-enabled", trueFalseOptions);
@@ -279,11 +289,8 @@ const t = useTranslations(lang, '@studiocms/dashboard:configuration');
 
 <script>
     import { toast } from "studiocms:ui/components/toaster/client";
-    import {
-        dashboardClient,
-        dashboardSharedCatchTags,
-    } from "studiocms:client/apiClients";
-    import * as Effect from "effect/Effect";
+    import { dashboardClient } from "../../../scripts/apiClient";
+    import { Effect } from "effect";
 
     const configForm = document.querySelector(
         "#site-config-form",
@@ -337,7 +344,7 @@ const t = useTranslations(lang, '@studiocms/dashboard:configuration');
                     payload: data,
                 }),
             ),
-            Effect.catchTags(dashboardSharedCatchTags),
+            Effect.catch((err) => Effect.succeed({ ok: false, error: err.message })),
             Effect.runPromise,
         );
 

@@ -1,4 +1,4 @@
-import { Schema } from 'effect';
+import { Schema, SchemaGetter } from 'effect';
 import { RatingSchema } from '../schemas.js';
 
 /**
@@ -27,7 +27,7 @@ export type WebVitalsRating = typeof RatingSchema.Type;
  *
  * These metrics are used to measure the performance and user experience of web pages.
  */
-export const CoreWebVitalsMetricTypeSchema = Schema.Literal('CLS', 'INP', 'LCP');
+export const CoreWebVitalsMetricTypeSchema = Schema.Literals(['CLS', 'INP', 'LCP']);
 
 /**
  * Type definition for Core Web Vitals metrics.
@@ -48,10 +48,10 @@ export type CoreWebVitalsMetricType = typeof CoreWebVitalsMetricTypeSchema.Type;
  * - `FID`: First Input Delay
  * - `TTFB`: Time to First Byte
  */
-export const WebVitalsMetricTypeSchema = Schema.Union(
+export const WebVitalsMetricTypeSchema = Schema.Union([
 	CoreWebVitalsMetricTypeSchema,
-	Schema.Literal('FCP', 'FID', 'TTFB')
-);
+	Schema.Literals(['FCP', 'FID', 'TTFB']),
+]);
 
 /**
  * Represents the type for Web Vitals metrics.
@@ -73,25 +73,26 @@ export type WebVitalsMetricType = typeof WebVitalsMetricTypeSchema.Type;
  * 4. Value (number, must be greater than or equal to 0)
  * 5. Sample size (number)
  */
-export const RouteSummaryRowSchema = Schema.Tuple(
+export const RouteSummaryRowSchema = Schema.Tuple([
 	// route path
 	Schema.String,
 	CoreWebVitalsMetricTypeSchema,
 	WebVitalsRatingSchema,
 	// value
-	Schema.Number.pipe(Schema.greaterThanOrEqualTo(0)),
+	Schema.Number.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))),
 	// sample size
-	Schema.Number
-);
+	Schema.Number,
+]);
 
 /**
  * Type representing a summary row of route metrics.
  */
-export const RatingEndSchema = Schema.transform(Schema.Literal(0, 1), Schema.Boolean, {
-	strict: true,
-	decode: (input) => input === 1,
-	encode: (input) => (input ? 1 : 0),
-});
+export const RatingEndSchema = Schema.Literals([0, 1]).pipe(
+	Schema.decodeTo(Schema.Boolean, {
+		decode: SchemaGetter.transform((input) => input === 1),
+		encode: SchemaGetter.transform((input) => (input ? 1 : 0)),
+	})
+);
 
 /**
  * Schema for a summary row of web vitals metrics.
@@ -105,17 +106,17 @@ export const RatingEndSchema = Schema.transform(Schema.Literal(0, 1), Schema.Boo
  * - `percentile`: A number representing the percentile of the metric, or null.
  * - `sample size`: A number representing the sample size.
  */
-export const MetricSummaryRowSchema = Schema.Tuple(
+export const MetricSummaryRowSchema = Schema.Tuple([
 	WebVitalsMetricTypeSchema,
 	WebVitalsRatingSchema,
 	// value
-	Schema.Number.pipe(Schema.greaterThanOrEqualTo(0)),
+	Schema.Number.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))),
 	// density
-	Schema.Number.pipe(Schema.greaterThanOrEqualTo(0)),
+	Schema.Number.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))),
 	// rating end
 	RatingEndSchema,
 	// percentile
 	Schema.NullOr(Schema.Number),
 	// sample size
-	Schema.Number
-);
+	Schema.Number,
+]);

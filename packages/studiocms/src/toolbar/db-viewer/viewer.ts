@@ -1,6 +1,12 @@
-import { integrationsClient } from 'studiocms:client/apiClients';
-import * as Effect from 'effect/Effect';
+import { site } from 'astro:config/client';
+import { StudioCMSIntegrationsApiSpec } from '@withstudiocms/api-spec';
+import { Effect } from 'effect';
+import { FetchHttpClient } from 'effect/http';
+import { HttpApiClient } from 'effect/http-api';
 
+/**
+ * Supported SQL dialects for the DbStudioElement.
+ */
 type SupportedDialect = 'sqlite' | 'postgres' | 'mysql' | 'turso';
 
 /**
@@ -73,6 +79,13 @@ export class DbStudioElement extends HTMLElement {
 	}
 
 	/**
+	 * The integrations client for communicating with the StudioCMS API.
+	 */
+	private integrationsClient = HttpApiClient.make(StudioCMSIntegrationsApiSpec, {
+		baseUrl: site,
+	}).pipe(Effect.provide(FetchHttpClient.layer));
+
+	/**
 	 * Executes a SQL query or transaction
 	 */
 	async #effectExecuteQuery(
@@ -94,9 +107,9 @@ export class DbStudioElement extends HTMLElement {
 					readonly withResponse?: false | undefined;
 			  }
 	) {
-		return await integrationsClient.pipe(
+		return await this.integrationsClient.pipe(
 			Effect.flatMap((client) => client.dbStudio.dbStudioQuery(request)),
-			Effect.catchAll((error) => {
+			Effect.catch((error) => {
 				console.error('Error executing query:', error);
 				return Effect.succeed({
 					type: request.payload.type,

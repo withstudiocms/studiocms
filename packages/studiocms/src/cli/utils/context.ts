@@ -1,8 +1,12 @@
 import { detectPackageManager } from '@withstudiocms/cli-kit/context';
 import { cancelMessage, getName } from '@withstudiocms/cli-kit/messages';
-import { type ClackError, cancel, isCancel, type Task } from '@withstudiocms/effect/clack';
-import { Context, Effect, genLogger, Layer, Option } from '../../effect.js';
+import { Context, Effect, Layer } from 'effect';
+import { type ClackError, cancel, isCancel, type Task } from 'effectify/clack';
+import { StudioCMSCliError } from '../errors';
 
+/**
+ * The base context for the CLI.
+ */
 export interface BaseContext {
 	cwd: string;
 	packageManager: string;
@@ -13,27 +17,43 @@ export interface BaseContext {
 	exit(code: number): Effect.Effect<void, never, never>;
 }
 
-export class CliContext extends Context.Tag('CliContext')<CliContext, BaseContext>() {
-	static makeLayer = (context: BaseContext) => Layer.succeed(this, this.of(context));
-	static makeProvide = (context: BaseContext) => Effect.provide(this.makeLayer(context));
-}
-
-export const genContext = genLogger('studiocms/cli/utils/context.genContext')(function* () {
-	const packageManager = yield* Effect.orElse(
-		Effect.try(() => {
-			const manager = detectPackageManager();
-			if (manager) return manager;
-			throw new Error('Failed to detect package manager, falling back to npm');
+/**
+ * Creates the base CLI context.
+ */
+const makeCliContext = Effect.gen(function* () {
+	const packageManager = yield* Effect.orElseSucceed(
+		Effect.try({
+			try: () => {
+				const manager = detectPackageManager();
+				if (manager) return manager;
+				throw new Error('Failed to detect package manager, falling back to npm');
+			},
+			catch: (cause) =>
+				new StudioCMSCliError({
+					cause,
+					message: 'Failed to detect package manager',
+				}),
 		}),
-		() => Effect.succeed('npm')
+		() => 'npm'
 	);
 
 	const cwd = process.cwd();
 
-	const username = yield* Effect.tryPromise(() => getName());
+	const username = yield* Effect.tryPromise({
+		try: () => getName(),
+		catch: (cause) =>
+			new StudioCMSCliError({
+				cause,
+				message: 'Failed to get username',
+			}),
+	});
 
 	const exit = (code: number) =>
-		Effect.try(() => process.exit(code)).pipe(Effect.catchAll(() => Effect.void));
+		Effect.try({
+			try: () => process.exit(code),
+			catch: (cause) =>
+				new StudioCMSCliError({ cause, message: `Failed to exit with code ${code}` }),
+		}).pipe(Effect.catch(() => Effect.void));
 
 	const context: BaseContext = {
 		cwd,
@@ -57,10 +77,13 @@ export const genContext = genLogger('studiocms/cli/utils/context.genContext')(fu
 	return context;
 });
 
-export const parseDebug = Effect.fn(function* (debugOpt: false | Option.Option<boolean>) {
-	if (typeof debugOpt === 'boolean') return debugOpt;
-	return Option.match(debugOpt, {
-		onNone: () => false,
-		onSome: (v) => v,
-	});
-});
+/**
+ * The CliContext service provides access to the base CLI context.
+ */
+export class CliContext extends Context.Service<CliContext, BaseContext>()('CliContext') {
+	/**
+	 * Creates a Layer that provides the CliContext.
+	 */
+	static Make = (): Layer.Layer<CliContext, StudioCMSCliError, never> =>
+		Layer.effect(this, makeCliContext);
+}

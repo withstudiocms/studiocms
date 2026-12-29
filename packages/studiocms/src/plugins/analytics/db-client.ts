@@ -1,5 +1,5 @@
-import type { DbDialectType } from '#db/index';
-import { getDbPluginClient } from '#db/plugins';
+import type { DbDialectType } from '../../db/index.js';
+import { getDbPluginClient } from '../../db/plugins.js';
 import type { StudioCMSMetricDB } from './table.js';
 
 /**

@@ -1,21 +1,23 @@
 ---
 import { useTranslations } from 'studiocms:i18n';
-import { runSDK, SDKCoreJs } from 'studiocms:sdk';
+import { runtime } from 'studiocms:runtime';
 import { Input } from 'studiocms:ui/components/input';
 import { Select } from 'studiocms:ui/components/select';
-import { setDataContext } from '@withstudiocms/effect/astro/data-middleware';
-import MetaContainer from '#frontend/components/dashboard/taxonomy/MetaContainer.astro';
-import TaxonomyLayout from '#frontend/layouts/TaxonomyLayout.astro';
+import { StudioCMSSDK } from '@withstudiocms/sdk';
+import { Effect } from 'effect';
+import { setDataContextEntries } from 'effectify/astro/data-middleware';
+import MetaContainer from '../../../components/dashboard/taxonomy/MetaContainer.astro';
+import TaxonomyLayout from '../../../layouts/TaxonomyLayout.astro';
 
 const { defaultLang: lang } = Astro.locals.StudioCMS;
 
 const t = useTranslations(lang, '@studiocms/dashboard:taxonomy-index');
 
-const categories = await runSDK(SDKCoreJs.GET.categories.getAll());
+const categories = await runtime.runPromise(
+	StudioCMSSDK.pipe(Effect.flatMap(({ GET }) => GET.categories.getAll()))
+);
 
 const currentPath = Astro.url.pathname;
-
-console.log('Current Path:', currentPath);
 
 const pathParts = currentPath.split('/');
 const type = pathParts.includes('categories') ? 'categories' : null;
@@ -30,14 +32,10 @@ const filterCurrent = (categoryId: number | undefined) => {
 	return editId ? Number.parseInt(editId, 10) !== categoryId : true;
 };
 
-setDataContext(Astro, {
-	key: 'x-required-role',
-	value: 'editor',
-});
-setDataContext(Astro, {
-	key: 'x-redirect-url',
-	value: Astro.locals.StudioCMS.routeMap.mainLinks.dashboardIndex,
-});
+setDataContextEntries(Astro, [
+	{ key: 'x-required-role', value: 'editor' },
+	{ key: 'x-redirect-url', value: Astro.locals.StudioCMS.routeMap.mainLinks.dashboardIndex },
+]);
 ---
 
 <TaxonomyLayout type="categories">
@@ -113,17 +111,22 @@ setDataContext(Astro, {
         baseTranslation,
         updateElmLabel,
         updateSelectElmLabel,
+        registry,
     } from "studiocms:i18n/client";
+    import { AsyncResult } from "effect/reactivity";
 
     const currentPage = "@studiocms/dashboard:taxonomy-index";
 
     const i18n = $i18n(currentPage, baseTranslation[currentPage]);
 
-    i18n.subscribe((comp) => {
-        updateElmLabel("name", comp["label-name"]);
-        updateElmLabel("slug", comp["label-slug"]);
-        updateElmLabel("description", comp["label-description"]);
-        updateSelectElmLabel("parent", comp["label-parent-category"]);
+    registry.subscribe(i18n, (val) => {
+        if (AsyncResult.isSuccess(val)) {
+            const comp = val.value;
+            updateElmLabel("name", comp["label-name"]);
+            updateElmLabel("slug", comp["label-slug"]);
+            updateElmLabel("description", comp["label-description"]);
+            updateSelectElmLabel("parent", comp["label-parent-category"]);
+        }
     });
 </script>
 
@@ -133,11 +136,8 @@ setDataContext(Astro, {
         parseFormDataToJson,
     } from "./shared-client.js";
     import { toast } from "studiocms:ui/components/toaster/client";
-    import {
-        dashboardClient,
-        dashboardSharedCatchTags,
-    } from "studiocms:client/apiClients";
-    import * as Effect from "effect/Effect";
+    import { dashboardClient } from "../../../scripts/apiClient";
+    import { Effect } from "effect";
 
     const $ = <E extends HTMLElement>(
         selector: string,
@@ -235,7 +235,7 @@ setDataContext(Astro, {
                         payload: jsonData,
                     }),
                 ),
-                Effect.catchTags(dashboardSharedCatchTags),
+                Effect.catch((err) => Effect.succeed({ ok: false, error: err.message })),
                 Effect.runPromise,
             );
 

@@ -1,20 +1,7 @@
-import type { tsPageDataCategoriesSelect, tsPageDataTagsSelect } from 'studiocms:sdk/types';
+import type { TaxonomyNode } from '@withstudiocms/api-spec/dashboard/schemas';
+import type { tsPageDataCategoriesSelect, tsPageDataTagsSelect } from '@withstudiocms/sdk/types';
 
-/**
- * Unified tree node for categories and tags
- */
-export interface TaxonomyNode {
-	id: number;
-	name: string;
-	slug: string;
-	description: string;
-	meta: {
-		readonly [x: string]: unknown;
-	};
-	parent: number | null | undefined;
-	children: TaxonomyNode[];
-	type: 'category' | 'tag';
-}
+export type { TaxonomyNode };
 
 interface BaseTaxonomyProps {
 	depth?: number;

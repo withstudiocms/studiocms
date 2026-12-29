@@ -1,7 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "include": ["src"],
-  "exclude": ["dist"],
+  "exclude": ["dist", "frontend"],
   "compilerOptions": {
     "outDir": "./dist",
     "emitDeclarationOnly": true,

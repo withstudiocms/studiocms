@@ -9,15 +9,18 @@
  * `packages/studiocms/src/virtuals/i18n/translations/` on https://github.com/withstudiocms/studiocms
  */
 
+import { Schema } from 'effect';
+import { AsyncResult } from 'effect/reactivity';
 import {
 	browser,
 	createI18n,
 	formatter,
+	type I18nMessages,
 	localeFrom,
-	type Messages,
-	type Translations,
-} from '@nanostores/i18n';
-import { persistentAtom } from '@nanostores/persistent';
+	type TranslationComponents,
+	type TranslationRecord,
+} from 'effectify/i18n';
+import { persistentAtom, registry } from 'effectify/stores';
 import {
 	baseServerTranslations,
 	clientUiTranslations,
@@ -26,7 +29,7 @@ import {
 	uiTranslationsAvailable,
 } from './config.js';
 
-export { defaultLang, type UiTranslationKey, uiTranslationsAvailable };
+export { defaultLang, registry, type UiTranslationKey, uiTranslationsAvailable };
 
 /**
  * The base translation object containing all translations for the default language.
@@ -36,15 +39,16 @@ export const baseTranslation = baseServerTranslations.translations;
 /**
  * A mapping of UI translation keys to their localized strings.
  */
-const localeMap = clientUiTranslations;
+const localeMap = clientUiTranslations as Record<string, Record<string, unknown>>;
 
 /**
  * A persistent atom representing the user's locale settings.
  */
-export const $localeSettings = persistentAtom<UiTranslationKey | undefined>(
-	'studiocms-i18n-locale',
-	defaultLang
-);
+export const $localeSettings = persistentAtom({
+	key: 'studiocms-i18n-locale',
+	schema: Schema.optional(Schema.String),
+	defaultValue: () => defaultLang,
+});
 
 /**
  * A locale store derived from the user's locale settings and browser detection.
@@ -84,8 +88,17 @@ export const format = formatter($locale);
 export const $i18n = createI18n($locale, {
 	baseLocale: defaultLang,
 	/* v8 ignore start */
-	get: async (code: UiTranslationKey) => {
-		return localeMap[code] ?? localeMap[defaultLang];
+	get: async (code, components): Promise<TranslationComponents> => {
+		const translations: TranslationComponents = Object.fromEntries(
+			components.map((component) => [
+				component,
+				(localeMap[code]?.[component] ?? localeMap[defaultLang]?.[component] ?? {}) as Record<
+					string,
+					unknown
+				>,
+			])
+		);
+		return translations;
 	},
 	/* v8 ignore stop */
 });
@@ -111,9 +124,9 @@ type BaseTranslationKeys = keyof BaseTranslation;
  * Create a custom element that will update its text content
  * when the translation changes.
  */
-export const makeTranslation = <Body extends Translations>(
+export const makeTranslation = <Body extends TranslationRecord>(
 	currentPage: BaseTranslationKeys,
-	i18n: Messages<Body>
+	i18n: I18nMessages<Body, UiTranslationKey>
 ) => {
 	const _currentTranslations = currentPage;
 	type CurrentTranslations = typeof _currentTranslations;
@@ -122,9 +135,15 @@ export const makeTranslation = <Body extends Translations>(
 		connectedCallback() {
 			const key = this.getAttribute('key') as keyof BaseTranslation[CurrentTranslations];
 			if (key) {
-				i18n.subscribe((comp) => {
-					this.textContent = comp[key] as string;
-				});
+				registry.subscribe(
+					i18n,
+					(result) => {
+						if (AsyncResult.isSuccess(result)) {
+							this.textContent = result.value[key] as string;
+						}
+					},
+					{ immediate: true }
+				);
 			}
 		}
 	};

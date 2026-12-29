@@ -440,7 +440,7 @@ const translations = generateComponentTranslationMap('@studiocms/component-regis
 
 <script>
   import type { ComponentRegistryEntry } from "@withstudiocms/component-registry/types";
-  import { $locale } from "studiocms:i18n/client";
+  import { $locale, registry } from "studiocms:i18n/client";
 
   export interface TranslationStrings {
     // Modal
@@ -558,7 +558,7 @@ const translations = generateComponentTranslationMap('@studiocms/component-regis
         );
       }
 
-      $locale.subscribe((locale) => {
+      registry.subscribe($locale, (locale) => {
         this.handleLanguageChange(locale);
       });
     }
