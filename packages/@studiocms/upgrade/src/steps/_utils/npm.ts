@@ -108,7 +108,9 @@ export const isOnline = (dryRun: boolean) =>
 							(error) => new CLIError({ cause: `Error checking online status: ${String(error)}` })
 						),
 						Effect.flatMap((online) =>
-							online ? Effect.succeed(registry) : Effect.fail(new CLIError({ cause: 'Offline' }))
+							online
+								? Effect.succeed(registry)
+								: Effect.fail(new CLIError({ cause: 'Unable to connect to the internet.' }))
 						)
 					)
 	);
