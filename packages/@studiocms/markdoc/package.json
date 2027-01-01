@@ -37,7 +37,10 @@
   },
   "sideEffects": false,
   "files": [
-    "dist"
+    "dist",
+		"LICENSE",
+		"CHANGELOG.md",
+		"README.md"
   ],
   "scripts": {
     "build": "tsdown --config tsdown.config.ts --clean",
