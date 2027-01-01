@@ -27,8 +27,8 @@ const s3SafeNameRegex = /^[a-zA-Z0-9._-]+(?:\/[a-zA-Z0-9._-]+)*$/;
 const s3ClientBuilder = () =>
 	Effect.all({
 		provider: Config.withDefault(Config.String('PROVIDER'), 'Unknown'),
-		bucketName: Config.String('BUCKET_NAME'),
-		publicEndpoint: Config.String('PUBLIC_ENDPOINT'),
+		bucketName: Config.withDefault(Config.String('BUCKET_NAME'), ''),
+		publicEndpoint: Config.withDefault(Config.String('PUBLIC_ENDPOINT'), ''),
 		s3Config: Config.all({
 			region: Config.withDefault(Config.String('REGION'), 'auto'),
 			endpoint: Config.withDefault(Config.String('ENDPOINT'), undefined),
